@@ -285,17 +285,22 @@ export class AdminQuestionsService {
   }
 
   // PATCH /admin/questions/bulk/publish
+  // Bulk publish skips flagged questions, as an import's Publish does: a flag means someone found a problem, so
+  // it goes live only after that question is checked and its flag cleared. Unpublishing applies to all.
   async bulkPublish(adminId: string, ids: string[], isPublished: boolean) {
     const result = await this.prisma.question.updateMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, ...(isPublished && { isFlagged: false }) },
       data: publishDecision(adminId, isPublished),
     });
+    const skippedFlagged = isPublished
+      ? await this.prisma.question.count({ where: { id: { in: ids }, isFlagged: true } })
+      : 0;
     try {
       await this.prisma.adminActivityLog.create({
         data: {
           adminId,
           action: isPublished ? 'BULK_PUBLISH' : 'BULK_UNPUBLISH',
-          details: { count: result.count, ids },
+          details: { count: result.count, ids, skippedFlagged },
         },
       });
     } catch (logErr) {
@@ -305,7 +310,7 @@ export class AdminQuestionsService {
       this.cache.delByPrefix('questions:'),
       this.cache.delByPrefix('subjects:'), // _count on subjects changes
     ]);
-    return { updated: result.count };
+    return { updated: result.count, skippedFlagged };
   }
 
   // DELETE /admin/questions/bulk

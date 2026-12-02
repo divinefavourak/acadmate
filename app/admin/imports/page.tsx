@@ -341,9 +341,13 @@ export default function ImportsPage() {
           ? `${data.errors.length} rows had errors and were skipped (first: row ${data.errors[0].row}: ${data.errors[0].errors.join("; ")}).`
           : "",
       ].filter(Boolean);
+      // A file whose every row failed (a missing subject, say) created nothing: don't report that as a success.
+      const nothingSaved = data.created === 0 && Boolean(data.errors?.length);
       setUploadResult({
-        success: true,
-        message: `✅ Import complete: ${data.created} questions created from ${data.totalRows} rows.`,
+        success: !nothingSaved,
+        message: nothingSaved
+          ? `❌ Nothing imported from ${data.totalRows} rows.`
+          : `✅ Import complete: ${data.created} questions created from ${data.totalRows} rows.`,
         details: notes.length ? notes.join(" ") : undefined,
       });
       if (fileRef.current) fileRef.current.value = "";

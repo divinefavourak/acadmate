@@ -154,6 +154,7 @@ function QuestionsPage() {
   const [bulkUnflagging, setBulkUnflagging] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [bulkError, setBulkError] = useState("");
+  const [bulkNotice, setBulkNotice] = useState("");
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const searchParams = useSearchParams();
@@ -349,12 +350,22 @@ function QuestionsPage() {
     if (selectedIds.size === 0) return;
     setBulkPublishing(true);
     setBulkError("");
+    setBulkNotice("");
     try {
-      await apiClient("/api/admin/questions/bulk/publish", {
+      const res = await apiClient<{ updated: number; skippedFlagged?: number }>("/api/admin/questions/bulk/publish", {
         method: "PATCH",
         body: JSON.stringify({ ids: [...selectedIds], isPublished }),
       });
-      setQuestions((prev) => prev.map((q) => selectedIds.has(q.id) ? { ...q, isPublished } : q));
+      // The API publishes only unflagged questions; flagged ones stay drafts until their flag is cleared.
+      setQuestions((prev) =>
+        prev.map((q) => (selectedIds.has(q.id) && !(isPublished && q.isFlagged) ? { ...q, isPublished } : q)),
+      );
+      const skipped = res.skippedFlagged ?? 0;
+      if (skipped > 0) {
+        setBulkNotice(
+          `Published ${res.updated}. ${skipped} flagged ${skipped === 1 ? "question was" : "questions were"} left as ${skipped === 1 ? "a draft" : "drafts"}: check ${skipped === 1 ? "it" : "them"}, clear the flag, then publish.`,
+        );
+      }
       setSelectedIds(new Set());
     } catch (err) {
       console.error("Bulk publish failed", err);
@@ -857,6 +868,14 @@ function QuestionsPage() {
           )}
           {fetchError && (
             <p className="text-red-400 text-sm mb-4 bg-red-900/20 border border-red-800 rounded-lg px-4 py-2">{fetchError}</p>
+          )}
+          {bulkError && (
+            <p role="alert" className="text-red-400 text-sm mb-4 bg-red-900/20 border border-red-800 rounded-lg px-4 py-2">{bulkError}</p>
+          )}
+          {bulkNotice && (
+            <p role="status" className="text-amber-300 text-sm mb-4 bg-amber-900/20 border border-amber-800 rounded-lg px-4 py-2">
+              {bulkNotice}
+            </p>
           )}
           {selectedIds.size > 0 && (
             <div className="flex flex-wrap items-center gap-2 mb-4 px-4 py-3 rounded-xl bg-brand-950/60 border border-brand-700/50">
