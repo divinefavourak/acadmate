@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ExamType, Prisma, SourceType } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { UploadService } from '../../upload/upload.service';
-import { isUniqueViolation, normaliseForIdentity, questionContentHash } from './question-identity';
+import { hasDuplicateOptions, isUniqueViolation, questionContentHash } from './question-identity';
 
 // ─── Types (identical to lib/validation/admin.ts importRowSchema shape) ──────
 export type ImportRowError = { row: number; errors: string[] };
@@ -135,6 +135,19 @@ function validateImportRow(
     },
     errors: null,
   };
+}
+
+/**
+ * How many rows an error log covers. Rows are numbered from 1; row 0 is the whole-import failure written when
+ * an import is marked FAILED, which is not a row.
+ */
+export function countErrorRows(errorLog: unknown): number {
+  if (!Array.isArray(errorLog)) return 0;
+  const rows = new Set<number>();
+  for (const e of errorLog as Array<{ row?: unknown }>) {
+    if (typeof e?.row === 'number' && e.row > 0) rows.add(e.row);
+  }
+  return rows.size;
 }
 
 function chunk<T>(arr: T[], size: number): T[][] {
@@ -330,7 +343,7 @@ export class ImportService {
         return { label, text, isCorrect: row.correctOption === label, sortOrder: i };
       });
       // Two options that read the same make the question unanswerable: import it, but flag it for review.
-      const hasDuplicateOptions = new Set(optionTexts.map(normaliseForIdentity)).size < optionTexts.length;
+      const duplicateOptions = hasDuplicateOptions(optionTexts);
 
       return {
         data: {
@@ -345,7 +358,7 @@ export class ImportService {
           aiAssisted: row.aiAssisted,
           contentHash: row.contentHash,
           isPublished: false,
-          isFlagged: hasDuplicateOptions || row.flagged,
+          isFlagged: duplicateOptions || row.flagged,
           importId,
           examType: row.examType ?? null,
           school: row.school ?? null,
@@ -384,13 +397,16 @@ export class ImportService {
     }
 
     const allErrors = [...errorLog, ...subjectErrors, ...imageErrors, ...writeErrors].sort((a, b) => a.row - b.row);
+    // Every row that was skipped for a reason, not only those that failed validation: a row naming a subject
+    // that doesn't exist passes validation and is still never saved.
+    const invalidRows = countErrorRows(allErrors);
 
     await this.prisma.import.update({
       where: { id: importId },
       data: {
         status: 'DONE',
-        validRows: validRows.length,
-        invalidRows: rows.length - validRows.length,
+        validRows: rows.length - invalidRows,
+        invalidRows,
         publishedRows: 0,
         errorLog: allErrors.length > 0 ? allErrors : undefined,
       },
@@ -399,8 +415,8 @@ export class ImportService {
     return {
       importId,
       totalRows: rows.length,
-      validRows: validRows.length,
-      invalidRows: rows.length - validRows.length,
+      validRows: rows.length - invalidRows,
+      invalidRows,
       created,
       duplicates: duplicates + lateDuplicates,
       topicsCreated,

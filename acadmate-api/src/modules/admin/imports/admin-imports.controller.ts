@@ -10,9 +10,19 @@ import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../../../common/decorators/current-user.decorator';
-import { ImportService } from './import.service';
+import { countErrorRows, ImportService } from './import.service';
 import { AWAITING_RELEASE, publishDecision, releasedImportIds } from './publish-rule';
 import { PrismaService } from '../../../prisma/prisma.service';
+
+/**
+ * Imports finished before the error count was fixed stored only validation failures as errors, so a file whose
+ * every row named a missing subject showed 0 errors. Recount those from their error log.
+ */
+function correctedRowCounts(imp: { status: string; totalRows: number; validRows: number; invalidRows: number; errorLog: unknown }) {
+  if (imp.status !== 'DONE') return { validRows: imp.validRows, invalidRows: imp.invalidRows };
+  const invalidRows = Math.max(imp.invalidRows, countErrorRows(imp.errorLog));
+  return { validRows: imp.totalRows - invalidRows, invalidRows };
+}
 
 class ProcessImportDto {
   @IsString() filename: string;
@@ -94,6 +104,7 @@ export class AdminImportsController {
           totalRows: true,
           validRows: true,
           invalidRows: true,
+          errorLog: true, // only to correct the counts of older imports; not sent to the browser
           publishedRows: true,
           createdAt: true,
           uploadedBy: { select: { name: true, email: true } },
@@ -120,8 +131,9 @@ export class AdminImportsController {
       counts.filter((c) => c.importId === id && pred(c)).reduce((s, c) => s + c._count._all, 0);
 
     return {
-      imports: imports.map((imp) => ({
+      imports: imports.map(({ errorLog, ...imp }) => ({
         ...imp,
+        ...correctedRowCounts({ ...imp, errorLog }),
         createdQuestions: tally(imp.id, () => true),
         publishedQuestions: tally(imp.id, (c) => c.isPublished),
         publishableQuestions: tally(imp.id, (c) => c.isPublished) + (awaitingById.get(imp.id) ?? 0),

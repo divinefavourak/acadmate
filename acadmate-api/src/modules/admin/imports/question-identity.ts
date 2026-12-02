@@ -8,15 +8,41 @@ import type { PrismaService } from '../../../prisma/prisma.service';
  * A trailing full stop or question mark is dropped: "…is" and "…is?" are the same question.
  */
 export function normaliseForIdentity(s: string): string {
+  return collapse(s).replace(TRAILING_PUNCTUATION, '');
+}
+
+const TRAILING_PUNCTUATION = /[\s.?!:;]+$/;
+
+/** Case, markup, curly quotes and whitespace; nothing else. */
+function collapse(s: string): string {
   return s
     .toLowerCase()
     .replace(/<[^>]+>/g, ' ')
     .replace(/[“”]/g, '"')
     .replace(/[‘’`]/g, "'")
     .replace(/[\s ]+/g, ' ')
-    .trim()
-    .replace(/[\s.?!:;]+$/, '');
+    .trim();
 }
+
+// A "!" straight after a digit, a closing bracket or a lone letter is a factorial: 5!, (n-1)!, n!, n!!.
+// After a word ("Help!") it is punctuation.
+const FACTORIAL_END = /(?:[0-9)\]}]|(?<![a-z])[a-z])(!+)[\s.?:;]*$/;
+
+/**
+ * Normalise one option for "do two options read the same?". Like normaliseForIdentity, except a trailing
+ * factorial is kept, so "n!" and "n" are different options.
+ *
+ * Only for comparing options within one question. The content hash keeps using normaliseForIdentity: changing
+ * it would change the stored hashes, and re-importing a file would then miss questions already in the bank.
+ */
+export function normaliseOption(s: string): string {
+  const collapsed = collapse(s);
+  const factorial = FACTORIAL_END.exec(collapsed)?.[1] ?? '';
+  return collapsed.replace(TRAILING_PUNCTUATION, '') + factorial;
+}
+
+/** True when two options read the same once case, spacing, markup and trailing punctuation are ignored. */
+export const hasDuplicateOptions = (options: string[]) => new Set(options.map(normaliseOption)).size < options.length;
 
 /**
  * Figure fingerprint: the bytes of an embedded image, else the link itself. Cloudinary names uploads randomly,
