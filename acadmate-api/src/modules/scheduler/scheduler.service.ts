@@ -4,6 +4,7 @@ import { ExamExpiryService } from '../exams/exam-expiry.service';
 import { PastQuestionsService } from '../past-questions/past-questions.service';
 import { EngagementService } from '../engagement/engagement.service';
 import { EmailCampaignsService } from '../engagement/email-campaigns.service';
+import { PushService } from '../push/push.service';
 
 @Injectable()
 export class SchedulerService {
@@ -14,6 +15,7 @@ export class SchedulerService {
     private readonly pastQuestions: PastQuestionsService,
     private readonly engagement: EngagementService,
     private readonly campaigns: EmailCampaignsService,
+    private readonly push: PushService,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -72,6 +74,19 @@ export class SchedulerService {
       await this.campaigns.sendDueBatch();
     } catch (err) {
       this.logger.error('sendEmailCampaigns cron failed', err instanceof Error ? err.stack : String(err));
+    }
+  }
+
+  /**
+   * Streak saver: push to subscribed students whose streak ends at midnight.
+   * 19:00 Lagos time, after school and lessons, with the evening still ahead.
+   */
+  @Cron('0 19 * * *', { name: 'streakPushes', timeZone: 'Africa/Lagos' })
+  async sendStreakPushes() {
+    try {
+      await this.push.sendStreakReminders();
+    } catch (err) {
+      this.logger.error('sendStreakPushes cron failed', err instanceof Error ? err.stack : String(err));
     }
   }
 }

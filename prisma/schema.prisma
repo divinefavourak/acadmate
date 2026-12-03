@@ -54,6 +54,7 @@ model User {
   liveSessions      LiveSession[] @relation("CreatedLiveSessions")
   referredBy        User?         @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
   referrals         User[]        @relation("Referrals")
+  pushSubscriptions PushSubscription[]
 
   @@index([email])
   @@index([phone])
@@ -724,6 +725,24 @@ model SiteVisit {
 // Global key-value store for admin-controlled platform settings (e.g. which
 // exam groups are currently open for students). One row per setting key; the
 // value is JSON so a single table serves many small toggles without migrations.
+// One row per browser that turned on push notifications (Web Push, VAPID).
+// Keyed by endpoint: the same browser subscribing again under another account
+// moves the row, so a shared phone only gets the signed-in student's pushes.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastSentAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
 model AppSetting {
   key       String   @id
   value     Json

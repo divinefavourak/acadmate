@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ConflictException, BadRequestException }
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EventsService } from '../../events/events.service';
+import { PushService } from '../../push/push.service';
 
 function generateCode(): string {
   // Avoids visually ambiguous chars (0/O, 1/I)
@@ -27,6 +28,7 @@ export class AdminTokensService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventsService,
+    private readonly push: PushService,
   ) {}
 
   async generateToken(adminId: string, note?: string) {
@@ -96,6 +98,8 @@ export class AdminTokensService {
       return { granted: true, user: { id: user.id, name: user.name, email: user.email }, token };
     }).then((r) => {
       this.events.record('premium_granted', user.id, { via: 'grant' });
+      // The student is usually away when this happens (they paid, then waited).
+      void this.push.notifyPremiumGranted(user.id);
       return r;
     });
   }

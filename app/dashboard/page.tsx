@@ -8,6 +8,7 @@ import DailyCard from "./components/DailyCard";
 import CountdownCard from "./components/CountdownCard";
 import WeakTopicsCard from "./components/WeakTopicsCard";
 import InviteCard from "./components/InviteCard";
+import { PushPromptCard } from "@/app/components/PushNotifications";
 import { PremiumBadge, PremiumCrown } from "@/app/components/PremiumBadge";
 import { track } from "@/lib/track";
 import Loader from "@/app/components/Loader";
@@ -90,6 +91,9 @@ export default function DashboardPage() {
       {/* Today's challenge and streak: the reason to come back each day */}
       <motion.div variants={fadeUp}>
         <DailyCard />
+        <div className="mt-4 empty:hidden">
+          <PushPromptCard />
+        </div>
       </motion.div>
 
       {/* What to work on, and how long is left */}

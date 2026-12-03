@@ -41,6 +41,19 @@ export interface EmailCampaignSettings {
 export const DEFAULT_EMAIL_CAMPAIGNS: EmailCampaignSettings = { dailyLimit: 300 };
 export const MAX_CAMPAIGN_EMAILS_PER_DAY = 1800;
 
+// Push notifications (see PushService). They only reach students who pressed
+// "Turn on reminders", so they ship on; the switches are here to pause them.
+export const PUSH_NOTIFICATIONS_KEY = 'push_notifications';
+
+export interface PushSettings {
+  /** Master switch: off stops every push, broadcasts included. */
+  enabled: boolean;
+  /** The 19:00 "your streak ends at midnight" nudge. */
+  streakReminders: boolean;
+}
+
+export const DEFAULT_PUSH_SETTINGS: PushSettings = { enabled: true, streakReminders: true };
+
 // Free-plan question limit (see QuotaService). Off until launch, because the
 // API is shared with the pre-launch live site, whose frontend predates it.
 // While off, free accounts keep the old rule: at most 20 questions a session.
@@ -391,6 +404,29 @@ export class SettingsService {
     return {
       enabled: typeof v.enabled === 'boolean' ? v.enabled : DEFAULT_EMAIL_REMINDERS.enabled,
       dailyLimit: Math.min(MAX_REMINDERS_PER_DAY, Math.max(0, limit)),
+    };
+  }
+
+  async getPushSettings(): Promise<PushSettings> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: PUSH_NOTIFICATIONS_KEY } });
+    return this.normalizePush(row?.value);
+  }
+
+  setPushSettings(input: Partial<PushSettings>): Promise<PushSettings> {
+    return this.lockedUpdate(PUSH_NOTIFICATIONS_KEY, (raw) => {
+      const current = this.normalizePush(raw);
+      return {
+        enabled: input.enabled ?? current.enabled,
+        streakReminders: input.streakReminders ?? current.streakReminders,
+      };
+    });
+  }
+
+  private normalizePush(raw: unknown): PushSettings {
+    const v = (raw ?? {}) as Record<string, unknown>;
+    return {
+      enabled: typeof v.enabled === 'boolean' ? v.enabled : DEFAULT_PUSH_SETTINGS.enabled,
+      streakReminders: typeof v.streakReminders === 'boolean' ? v.streakReminders : DEFAULT_PUSH_SETTINGS.streakReminders,
     };
   }
 }

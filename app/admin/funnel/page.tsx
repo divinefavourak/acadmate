@@ -22,6 +22,7 @@ const OTHER_LABELS: Record<string, string> = {
   share_click: "Shared a score",
   referral_signup: "Signed up from a friend’s link",
   invite_click: "Shared their invite link",
+  push_enabled: "Turned on push notifications",
 };
 
 const SOURCE_LABELS: Record<string, string> = {

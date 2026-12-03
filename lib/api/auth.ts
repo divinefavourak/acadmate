@@ -69,6 +69,11 @@ export async function clearFrontendCookie(): Promise<void> {
 
 // Full sign-out: clears memory token, backend cookie, and frontend cookie.
 export async function signOut(): Promise<void> {
+  // Before the token goes: the server call to forget this browser needs it.
+  // Imported lazily (lib/push imports the API client, which imports this file).
+  if (typeof window !== 'undefined') {
+    await import('@/lib/push').then((m) => m.forgetPushOnSignOut()).catch(() => {});
+  }
   removeToken();
   const apiBase = process.env.NEXT_PUBLIC_API_URL ?? '';
   await Promise.all([
