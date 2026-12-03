@@ -58,6 +58,7 @@
     "@swc/core": "^1.15.41",
     "@types/bcryptjs": "^2.4.6",
     "@types/express": "^4.17.21",
+    "@types/jest": "^30.0.0",
     "@types/multer": "^1.4.13",
     "@types/node": "^20.17.12",
     "@types/passport-jwt": "^4.0.1",

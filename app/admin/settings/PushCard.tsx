@@ -16,9 +16,16 @@ interface PushSettings {
 }
 
 type RunResult = { devices: number; sent: number; failed: number; removed: number };
+type PostOption = { id: string; slug: string; title: string; publishedAt: string | null };
 
 const TITLE_MAX = 60;
 const BODY_MAX = 180;
+
+/** Fits text into a push field, ending with … when it had to be cut. */
+function clip(text: string, max: number) {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
+}
 
 function Switch({ on, label, disabled, onClick }: { on: boolean; label: string; disabled: boolean; onClick: () => void }) {
   return (
@@ -56,6 +63,8 @@ export default function PushCard() {
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [draft, setDraft] = useState({ title: "", body: "", url: "/dashboard" });
   const [confirming, setConfirming] = useState(false);
+  const [posts, setPosts] = useState<PostOption[]>([]);
+  const [postId, setPostId] = useState("");
 
   function load() {
     return apiClient<PushSettings>("/api/admin/settings/push")
@@ -66,7 +75,26 @@ export default function PushCard() {
   useEffect(() => {
     load();
     getPushState().then(setHere).catch(() => setHere("unsupported"));
+    // Published posts only: a broadcast to a draft would open a 404.
+    apiClient<{ posts: PostOption[] }>("/api/admin/blog?limit=50")
+      .then((r) => setPosts(r.posts.filter((p) => p.publishedAt)))
+      .catch(() => setPosts([]));
   }, []);
+
+  /** Fills the broadcast from a blog post: its title, excerpt and link. Still editable after. */
+  async function pickPost(id: string) {
+    setPostId(id);
+    if (!id) return;
+    const post = posts.find((p) => p.id === id);
+    if (!post) return;
+    setDraft({ title: clip(post.title, TITLE_MAX), body: "", url: `/blog/${post.slug}` });
+    try {
+      const full = await apiClient<{ excerpt?: string | null }>(`/api/admin/blog/${id}`);
+      setDraft((d) => (d.url === `/blog/${post.slug}` && !d.body ? { ...d, body: clip(full.excerpt ?? "", BODY_MAX) } : d));
+    } catch {
+      // keep the title and link; the message can be typed
+    }
+  }
 
   const fail = (err: unknown, fallback: string) =>
     setMessage({ tone: "error", text: err instanceof ApiError ? err.message : fallback });
@@ -128,6 +156,7 @@ export default function PushCard() {
       if (r.started) {
         setMessage({ tone: "ok", text: `Sending to ${r.devices} device${r.devices === 1 ? "" : "s"}. It takes a minute or so.` });
         setDraft({ title: "", body: "", url: "/dashboard" });
+        setPostId("");
       } else {
         setMessage({ tone: "error", text: r.reason ?? "Nothing was sent." });
       }
@@ -231,6 +260,22 @@ export default function PushCard() {
             }}
           >
             <h3 className="font-semibold text-lg">Send to everyone</h3>
+            {posts.length > 0 && (
+              <label className="block">
+                <span className="block text-sm font-medium mb-1">Start from a blog post (optional)</span>
+                <select value={postId} onChange={(e) => pickPost(e.target.value)} className={`${inputClass} max-w-md`}>
+                  <option value="">None, I’ll write it</option>
+                  {posts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+                <span className="block mt-1 text-xs text-slate-500">
+                  Fills in the post’s title, a line from its excerpt and its link. Edit them before you send.
+                </span>
+              </label>
+            )}
             <label className="block">
               <span className="block text-sm font-medium mb-1">Title</span>
               <input
