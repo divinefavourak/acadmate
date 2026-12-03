@@ -62,26 +62,32 @@ async function saveOnServer(sub: PushSubscription) {
   });
 }
 
-let synced = false;
+// The server has this browser's subscription for the signed-in student.
+// Shared, so two components loading at once send one request.
+let synced: Promise<boolean> | null = null;
+
+function syncOnce(sub: PushSubscription): Promise<boolean> {
+  synced ??= saveOnServer(sub).then(
+    () => true,
+    () => {
+      synced = null; // try again on the next check
+      return false;
+    },
+  );
+  return synced;
+}
 
 /**
  * Where push stands in this browser. When it's on, it also re-sends the
  * subscription once per page load: that re-links it if someone else signed in
- * on this device, and restores it if the server had dropped it.
+ * on this device, and restores it if the server had dropped it. If the server
+ * won't take it, push is reported off, so "Turn on" can try again.
  */
 export async function getPushState(): Promise<PushState> {
   if (!supported()) return isIos() && !isStandalone() ? "ios-install" : "unsupported";
   if (Notification.permission === "denied") return "denied";
   const sub = await currentSubscription().catch(() => null);
-  if (sub && Notification.permission === "granted") {
-    if (!synced) {
-      synced = true;
-      saveOnServer(sub).catch(() => {
-        synced = false;
-      });
-    }
-    return "on";
-  }
+  if (sub && Notification.permission === "granted" && (await syncOnce(sub))) return "on";
   if (!(await publicKey())) return "server-off";
   return "off";
 }
@@ -112,36 +118,46 @@ export async function enablePush(): Promise<PushState> {
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
   await saveOnServer(sub);
-  synced = true;
+  synced = Promise.resolve(true);
   return "on";
 }
 
-/** Turns push off here: tells the server, then drops the browser subscription. */
+/**
+ * Drops this browser's subscription, then tells the server. The browser side
+ * goes first and doesn't wait on the network: once it's gone, the push service
+ * answers 410 and the server deletes the row on its next send anyway, even if
+ * the request below never arrives. `serverWaitMs` caps the wait for the server.
+ */
+async function dropSubscription(serverWaitMs?: number) {
+  const sub = await currentSubscription().catch(() => null);
+  synced = null;
+  if (!sub) return;
+  const { endpoint } = sub;
+  const server = apiClient("/api/push/subscriptions/remove", {
+    method: "POST",
+    body: JSON.stringify({ endpoint }),
+    on401: "throw",
+  }).catch(() => {});
+  await sub.unsubscribe().catch(() => {});
+  await (serverWaitMs === undefined ? server : Promise.race([server, new Promise((r) => setTimeout(r, serverWaitMs))]));
+}
+
+/** Turns push off here: drops the browser subscription and tells the server. */
 export async function disablePush(): Promise<PushState> {
   if (!supported()) return getPushState();
-  const sub = await currentSubscription();
-  if (sub) {
-    await apiClient("/api/push/subscriptions/remove", {
-      method: "POST",
-      body: JSON.stringify({ endpoint: sub.endpoint }),
-      on401: "throw",
-    }).catch(() => {});
-    await sub.unsubscribe().catch(() => {});
-  }
-  synced = false;
+  await dropSubscription();
   return "off";
 }
 
 /**
  * On sign-out, so the next person on this phone doesn't get this student's
- * reminders. Bounded, so a slow network can't hold up signing out. Even if the
- * server call fails, the browser unsubscribe makes the push service answer
- * 410, and the server deletes the row on its next send.
+ * reminders. The browser unsubscribe always finishes; the server call is
+ * capped, so a slow network can't hold up signing out.
  */
 export async function forgetPushOnSignOut(): Promise<void> {
   if (!supported()) return;
   try {
-    await Promise.race([disablePush(), new Promise((r) => setTimeout(r, 3000))]);
+    await dropSubscription(3000);
   } catch {
     // never block sign-out
   }

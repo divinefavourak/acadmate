@@ -106,9 +106,13 @@ export function PushPromptCard() {
   const { state, busy, error, enable } = usePush();
   // Read once on the client. The server renders null either way (push state
   // starts unknown), so the two can't disagree during hydration.
-  const [dismissed, setDismissed] = useState(
-    () => typeof window !== "undefined" && localStorage.getItem(DISMISS_KEY) === "1",
-  );
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem(DISMISS_KEY) === "1";
+    } catch {
+      return false; // storage blocked: just show it
+    }
+  });
   const [justEnabled, setJustEnabled] = useState(false);
 
   if (justEnabled) {
@@ -121,8 +125,12 @@ export function PushPromptCard() {
   if (dismissed || state !== "off") return null;
 
   function dismiss() {
-    localStorage.setItem(DISMISS_KEY, "1");
     setDismissed(true);
+    try {
+      localStorage.setItem(DISMISS_KEY, "1");
+    } catch {
+      // storage full or blocked: hidden for this visit only
+    }
   }
 
   return (

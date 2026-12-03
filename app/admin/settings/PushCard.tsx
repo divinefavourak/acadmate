@@ -122,7 +122,8 @@ export default function PushCard() {
     try {
       const r = await apiClient<{ started: boolean; devices: number; reason?: string }>("/api/admin/settings/push/broadcast", {
         method: "POST",
-        body: JSON.stringify(draft),
+        // Trimmed the way draftValid checks it; the API validates what it gets.
+        body: JSON.stringify({ title: draft.title.trim(), body: draft.body.trim(), url: draft.url.trim() }),
       });
       if (r.started) {
         setMessage({ tone: "ok", text: `Sending to ${r.devices} device${r.devices === 1 ? "" : "s"}. It takes a minute or so.` });

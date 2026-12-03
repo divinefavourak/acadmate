@@ -369,25 +369,24 @@ export class SettingsService {
 
   async getPushSettings(): Promise<PushSettings> {
     const row = await this.prisma.appSetting.findUnique({ where: { key: PUSH_NOTIFICATIONS_KEY } });
-    const v = (row?.value ?? {}) as Record<string, unknown>;
+    return this.normalizePush(row?.value);
+  }
+
+  setPushSettings(input: Partial<PushSettings>): Promise<PushSettings> {
+    return this.lockedUpdate(PUSH_NOTIFICATIONS_KEY, (raw) => {
+      const current = this.normalizePush(raw);
+      return {
+        enabled: input.enabled ?? current.enabled,
+        streakReminders: input.streakReminders ?? current.streakReminders,
+      };
+    });
+  }
+
+  private normalizePush(raw: unknown): PushSettings {
+    const v = (raw ?? {}) as Record<string, unknown>;
     return {
       enabled: typeof v.enabled === 'boolean' ? v.enabled : DEFAULT_PUSH_SETTINGS.enabled,
       streakReminders: typeof v.streakReminders === 'boolean' ? v.streakReminders : DEFAULT_PUSH_SETTINGS.streakReminders,
     };
-  }
-
-  async setPushSettings(input: Partial<PushSettings>): Promise<PushSettings> {
-    const current = await this.getPushSettings();
-    const next: PushSettings = {
-      enabled: input.enabled ?? current.enabled,
-      streakReminders: input.streakReminders ?? current.streakReminders,
-    };
-    const value = next as unknown as Prisma.InputJsonObject;
-    await this.prisma.appSetting.upsert({
-      where: { key: PUSH_NOTIFICATIONS_KEY },
-      create: { key: PUSH_NOTIFICATIONS_KEY, value },
-      update: { value },
-    });
-    return next;
   }
 }

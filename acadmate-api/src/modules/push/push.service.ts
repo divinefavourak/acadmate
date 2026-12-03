@@ -25,6 +25,9 @@ export interface PushRunResult {
 
 type Target = { id: string; endpoint: string; p256dh: string; auth: string };
 
+/** How long a push service may hold a message: seconds, or until a fixed moment. */
+type Expiry = number | Date;
+
 const DAY_S = 24 * 60 * 60;
 const CONCURRENCY = 10; // parallel requests to the push services
 const STREAK_MIN_DAYS = 2; // a 1-day "streak" isn't worth a nudge
@@ -122,12 +125,12 @@ export class PushService implements OnModuleInit {
   // ── Sending ───────────────────────────────────────────────────────────────
 
   /** Every browser this student turned push on in. Doesn't check the master switch (callers do). */
-  async sendToUser(userId: string, payload: PushPayload, ttlSeconds = DAY_S): Promise<PushRunResult> {
+  async sendToUser(userId: string, payload: PushPayload, expiry: Expiry = DAY_S): Promise<PushRunResult> {
     const targets = await this.prisma.pushSubscription.findMany({
       where: { userId },
       select: { id: true, endpoint: true, p256dh: true, auth: true },
     });
-    return this.sendAll(targets, payload, ttlSeconds);
+    return this.sendAll(targets, payload, expiry);
   }
 
   /** "You have Premium now", after an admin grant. Never throws: the grant matters more. */
@@ -160,10 +163,17 @@ export class PushService implements OnModuleInit {
     }
     if (this.broadcastRunning) return { started: false, devices: 0, reason: 'A broadcast is already sending.' };
 
-    const targets = await this.prisma.pushSubscription.findMany({
-      select: { id: true, endpoint: true, p256dh: true, auth: true },
-    });
+    // Taken before the first await, so a double click can't start two.
     this.broadcastRunning = true;
+    let targets: Target[];
+    try {
+      targets = await this.prisma.pushSubscription.findMany({
+        select: { id: true, endpoint: true, p256dh: true, auth: true },
+      });
+    } catch (err) {
+      this.broadcastRunning = false;
+      throw err;
+    }
     void this.sendAll(targets, { ...payload, tag: payload.tag ?? 'broadcast' }, DAY_S)
       .then((r) => this.logger.log(`Push broadcast: ${JSON.stringify(r)}`))
       .catch((err) => this.logger.error('Push broadcast failed', err instanceof Error ? err.stack : String(err)))
@@ -188,8 +198,9 @@ export class PushService implements OnModuleInit {
       const today = lagosDay();
       const yesterday = previousDay(today);
       // Expire at Lagos midnight: a "your streak ends tonight" that arrives
-      // tomorrow (phone off all evening) would be wrong.
-      const ttl = Math.max(60, Math.floor((lagosDayStart(today).getTime() + DAY_S * 1000 - Date.now()) / 1000));
+      // tomorrow (phone off all evening) would be wrong. sendAll works out each
+      // message's TTL from this when it sends, so a long run can't overshoot it.
+      const midnight = new Date(lagosDayStart(today).getTime() + DAY_S * 1000);
 
       const candidates = await this.prisma.$queryRaw<{ id: string }[]>`
         SELECT DISTINCT p."userId" AS id
@@ -209,6 +220,7 @@ export class PushService implements OnModuleInit {
           )`;
 
       for (const { id } of candidates) {
+        if (Date.now() >= midnight.getTime()) break;
         const streak = await this.daily.streak(id);
         if (streak.activeToday || streak.current < STREAK_MIN_DAYS) continue;
         // A Premium freeze would cover today only if this week's is unused and
@@ -228,7 +240,7 @@ export class PushService implements OnModuleInit {
               url: '/dashboard',
               tag: 'streak',
             };
-        const r = await this.sendToUser(id, payload, ttl);
+        const r = await this.sendToUser(id, payload, midnight);
         result.students++;
         result.devices += r.devices;
         result.sent += r.sent;
@@ -247,7 +259,7 @@ export class PushService implements OnModuleInit {
    * dropped the subscription (site data cleared, permission revoked), so the
    * row is deleted; anything else is logged and the row kept.
    */
-  private async sendAll(targets: Target[], payload: PushPayload, ttlSeconds: number): Promise<PushRunResult> {
+  private async sendAll(targets: Target[], payload: PushPayload, expiry: Expiry): Promise<PushRunResult> {
     const result: PushRunResult = { devices: targets.length, sent: 0, failed: 0, removed: 0 };
     if (!this.ready || targets.length === 0) return result;
     const body = JSON.stringify(payload);
@@ -257,12 +269,14 @@ export class PushService implements OnModuleInit {
     let next = 0;
     const worker = async () => {
       while (next < targets.length) {
+        const TTL = typeof expiry === 'number' ? expiry : Math.floor((expiry.getTime() - Date.now()) / 1000);
+        if (TTL <= 0) return; // past its deadline: the rest would be too
         const t = targets[next++];
         try {
           await webpush.sendNotification(
             { endpoint: t.endpoint, keys: { p256dh: t.p256dh, auth: t.auth } },
             body,
-            { TTL: ttlSeconds, urgency: 'normal', timeout: 10_000 },
+            { TTL, urgency: 'normal', timeout: 10_000 },
           );
           result.sent++;
           sentIds.push(t.id);
