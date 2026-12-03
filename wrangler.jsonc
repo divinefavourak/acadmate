@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The Next.js site on Cloudflare Workers, built by `npm run cf:build`
+  // (OpenNext). Paid Workers plan: pages need far more than the free plan's
+  // 10 ms of CPU per request.
+  "name": "acadmate-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+
+  // Cached pages (ISR).
+  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "acadmate-next-cache" }],
+  // Cache tags, so /api/revalidate can purge the past-question pages.
+  "d1_databases": [
+    { "binding": "NEXT_TAG_CACHE_D1", "database_name": "acadmate-next-tags", "database_id": "6758eea7-a21f-448f-96a2-259f5a6f5da3" }
+  ],
+  // Background refresh of pages whose revalidate time has passed.
+  "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "acadmate-web" }]
+}

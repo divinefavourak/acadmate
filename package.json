@@ -18,7 +18,10 @@
     "db:backfill:dry": "tsx scripts/backfill-result-breakdowns.ts --dry-run",
     "db:backfill:verify": "tsx scripts/backfill-result-breakdowns.ts --verify",
     "db:cleanup:dry": "tsx scripts/cleanup-json-columns.ts",
-    "db:cleanup": "tsx scripts/cleanup-json-columns.ts --confirm"
+    "db:cleanup": "tsx scripts/cleanup-json-columns.ts --confirm",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.88.0",
@@ -33,7 +36,7 @@
     "groq-sdk": "^1.2.0",
     "jose": "^6.2.3",
     "katex": "^0.16.45",
-    "next": "16.2.3",
+    "next": "16.4.6",
     "next-auth": "^5.0.0-beta.25",
     "openai": "^6.37.0",
     "react": "19.2.4",
@@ -48,6 +51,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.20.19",
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/typography": "^0.5.19",
     "@types/bcryptjs": "^2.4.6",
@@ -56,13 +60,14 @@
     "@types/react-dom": "^19",
     "@types/react-katex": "^3.0.4",
     "eslint": "^9",
-    "eslint-config-next": "16.2.3",
+    "eslint-config-next": "16.4.6",
     "pdf-lib": "^1.17.1",
     "prisma": "^6.6.0",
     "tailwindcss": "^4",
     "ts-node": "^10.9.2",
     "tsx": "^4.21.0",
     "typescript": "^5",
+    "wrangler": "^4.170.0",
     "xlsx": "^0.18.5"
   }
 }
