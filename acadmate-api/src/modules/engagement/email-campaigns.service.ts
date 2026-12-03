@@ -108,9 +108,14 @@ export class EmailCampaignsService {
   }
 
   async update(id: string, input: CampaignInput) {
-    await this.requireStatus(id, ['DRAFT'], 'Only a draft can be edited. This one has already been sent.');
+    const sent = 'Only a draft can be edited. This one has already been sent.';
+    await this.requireStatus(id, ['DRAFT'], sent);
     const data = await this.validated(input);
-    return this.prisma.emailCampaign.update({ where: { id }, data });
+    // Only while it's still a draft: a Send pressed in the meantime wins, so
+    // nobody gets a different email from the students before them.
+    const { count } = await this.prisma.emailCampaign.updateMany({ where: { id, status: 'DRAFT' }, data });
+    if (count === 0) await this.requireStatus(id, ['DRAFT'], sent); // throws: gone, or no longer a draft
+    return this.prisma.emailCampaign.findUniqueOrThrow({ where: { id } });
   }
 
   async remove(id: string) {
@@ -250,13 +255,19 @@ export class EmailCampaignsService {
           if (!(await this.isSending(campaign.id))) break;
           // Deleted the account, or unsubscribed, after Send was pressed.
           if (!r.email || r.optOut !== false) {
-            await this.setRecipient(r.id, { status: 'SKIPPED' });
-            result.skipped++;
+            if (await this.claim(r.id, { status: 'SKIPPED' })) result.skipped++;
             continue;
           }
+          // Another API instance may be running too: the 24-hour count is
+          // shared, so read it again rather than trusting this run's budget.
+          if ((await this.sentInLastDay()) >= dailyLimit) {
+            budget = 0;
+            break;
+          }
 
-          // Claim before sending, as the reminders do: a crash mid-send can't email anyone twice.
-          await this.setRecipient(r.id, { status: 'SENT', sentAt: new Date(), error: null });
+          // Claim before sending, as the reminders do: a crash mid-send can't
+          // email anyone twice, and only one instance can win a PENDING row.
+          if (!(await this.claim(r.id, { status: 'SENT', sentAt: new Date(), error: null }))) continue;
           budget--;
           try {
             const unsubscribe = unsubscribeUrl(r.userId);
@@ -309,6 +320,12 @@ export class EmailCampaignsService {
 
   private setRecipient(id: string, data: Prisma.EmailCampaignRecipientUpdateInput) {
     return this.prisma.emailCampaignRecipient.update({ where: { id }, data });
+  }
+
+  /** Moves a recipient out of PENDING. False if someone else already did. */
+  private async claim(id: string, data: Prisma.EmailCampaignRecipientUpdateManyMutationInput) {
+    const { count } = await this.prisma.emailCampaignRecipient.updateMany({ where: { id, status: 'PENDING' }, data });
+    return count === 1;
   }
 
   private async countsFor(ids: string[]) {
