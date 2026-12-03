@@ -107,7 +107,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
-  // Extract origin for preconnect (e.g. "https://api.acadmate.com.ng")
+  // Extract origin for preconnect (e.g. "https://api.akanbi.dev")
   let apiOrigin = "";
   try {
     if (apiUrl) apiOrigin = new URL(apiUrl).origin;
