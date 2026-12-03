@@ -29,6 +29,18 @@ export interface EmailReminderSettings {
 export const DEFAULT_EMAIL_REMINDERS: EmailReminderSettings = { enabled: true, dailyLimit: 40 };
 export const MAX_REMINDERS_PER_DAY = 300;
 
+// Emails an admin writes in Admin → Emails (see EmailCampaignsService). This is
+// how many of them may go out in any 24 hours, across all campaigns. It shares
+// Gmail's daily cap with study letters, welcome emails and password resets.
+export const EMAIL_CAMPAIGNS_KEY = 'email_campaigns';
+
+export interface EmailCampaignSettings {
+  dailyLimit: number;
+}
+
+export const DEFAULT_EMAIL_CAMPAIGNS: EmailCampaignSettings = { dailyLimit: 300 };
+export const MAX_CAMPAIGN_EMAILS_PER_DAY = 1800;
+
 // Free-plan question limit (see QuotaService). Off until launch, because the
 // API is shared with the pre-launch live site, whose frontend predates it.
 // While off, free accounts keep the old rule: at most 20 questions a session.
@@ -343,6 +355,34 @@ export class SettingsService {
       update: { value },
     });
     return next;
+  }
+
+  // ─── Email campaigns ───────────────────────────────────────────────────────
+  // Read by the send job every 15 minutes; one primary-key lookup, so no cache.
+
+  async getEmailCampaigns(): Promise<EmailCampaignSettings> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: EMAIL_CAMPAIGNS_KEY } });
+    return this.normalizeCampaigns(row?.value);
+  }
+
+  async setEmailCampaigns(input: Partial<EmailCampaignSettings>): Promise<EmailCampaignSettings> {
+    const next = this.normalizeCampaigns({ ...(await this.getEmailCampaigns()), ...input });
+    const value = next as unknown as Prisma.InputJsonObject;
+    await this.prisma.appSetting.upsert({
+      where: { key: EMAIL_CAMPAIGNS_KEY },
+      create: { key: EMAIL_CAMPAIGNS_KEY, value },
+      update: { value },
+    });
+    return next;
+  }
+
+  private normalizeCampaigns(raw: unknown): EmailCampaignSettings {
+    const v = (raw ?? {}) as Record<string, unknown>;
+    const limit =
+      typeof v.dailyLimit === 'number' && Number.isFinite(v.dailyLimit)
+        ? Math.floor(v.dailyLimit)
+        : DEFAULT_EMAIL_CAMPAIGNS.dailyLimit;
+    return { dailyLimit: Math.min(MAX_CAMPAIGN_EMAILS_PER_DAY, Math.max(0, limit)) };
   }
 
   private normalizeReminders(raw: unknown): EmailReminderSettings {

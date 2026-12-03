@@ -268,12 +268,20 @@ export default function AdminBlogListPage() {
                       <button
                         onClick={() => handleNotify(p)}
                         disabled={busyId === p.id}
-                        title={p.notifiedAt ? `Already emailed ${formatDate(p.notifiedAt)} — click to resend` : "Email this post to all Premium users"}
+                        title={p.notifiedAt ? `Already emailed to Premium users ${formatDate(p.notifiedAt)} — click to resend` : "Email this post to all Premium users"}
                         className={p.notifiedAt ? BTN_SECONDARY : BTN_PRIMARY}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                        {p.notifiedAt ? "Re-send email" : "Send email"}
+                        {p.notifiedAt ? "Re-send to Premium" : "Send to Premium"}
                       </button>
+                      <Link
+                        href={`/admin/emails/new?post=${p.id}`}
+                        title="Write an email to every student (or Free / Premium only) with this post attached"
+                        className={BTN_SECONDARY}
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                        Email everyone
+                      </Link>
                       <SharePostButton slug={p.slug} title={p.title} />
                     </>
                   )}

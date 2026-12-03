@@ -34,7 +34,7 @@ export function firstName(name: string | null | undefined): string {
 
 // ─── Building blocks ─────────────────────────────────────────────────────────
 
-const button = (href: string, label: string) =>
+export const button = (href: string, label: string) =>
   `<a href="${href}" style="display:inline-block;padding:13px 22px;background:#0874d4;color:#ffffff;border-radius:8px;text-decoration:none;font-weight:700;font-size:15px">${label}</a>`;
 
 const link = (href: string, label: string) =>
@@ -72,7 +72,8 @@ const ps = (html: string) => `<p style="margin:20px 0 0;color:#475569;font-size:
 const preheader = (text: string) =>
   `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${text}</div>`;
 
-function layout(body: string, footer: string, inboxPreview = ''): string {
+/** The shared frame: navy header with the logo, white card, small footer line. */
+export function layout(body: string, footer: string, inboxPreview = ''): string {
   return `
 <div style="background:#f4f7fb;padding:24px 12px;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif">
   ${inboxPreview ? preheader(inboxPreview) : ''}

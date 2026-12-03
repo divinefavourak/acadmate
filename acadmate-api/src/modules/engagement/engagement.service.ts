@@ -13,6 +13,7 @@ type Candidate = { id: string; email: string; name: string | null; plan: Plan; l
 const NEW_USER_GRACE_DAYS = 3; // let new sign-ups settle in first
 const INACTIVE_DAYS = 5; // only nudge people who haven't practised lately
 const COOLDOWN_DAYS = 14; // at most one reminder a fortnight per person
+const AFTER_CAMPAIGN_DAYS = 7; // no letter in the week after an admin-written email
 const FREE_SHARE = 0.8; // most of the batch goes to Free users
 const SEND_GAP_MS = 1500; // pace sends so Gmail doesn't see a burst
 
@@ -110,6 +111,10 @@ export class EngagementService {
         AND COALESCE(NULLIF(u."deliveryEmail", ''), u.email) <> ''
         AND u."createdAt" < now() - make_interval(days => ${NEW_USER_GRACE_DAYS}::int)
         AND (u."lastReminderAt" IS NULL OR u."lastReminderAt" < now() - make_interval(days => ${COOLDOWN_DAYS}::int))
+        AND NOT EXISTS (
+          SELECT 1 FROM email_campaign_recipients r
+          WHERE r."userId" = u.id AND r."sentAt" > now() - make_interval(days => ${AFTER_CAMPAIGN_DAYS}::int)
+        )
         AND NOT EXISTS (
           SELECT 1 FROM exam_sessions e
           WHERE e."userId" = u.id AND e."createdAt" > now() - make_interval(days => ${INACTIVE_DAYS}::int)

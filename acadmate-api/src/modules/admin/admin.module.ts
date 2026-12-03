@@ -18,6 +18,7 @@ import { AdminTokensService } from './tokens/admin-tokens.service';
 import { AdminBlogController } from './blog/admin-blog.controller';
 import { AdminSettingsController } from './settings/admin-settings.controller';
 import { AdminEmailRemindersController } from './settings/admin-email-reminders.controller';
+import { AdminEmailsController } from './emails/admin-emails.controller';
 import { AdminFreeQuotaController } from './settings/admin-free-quota.controller';
 import { AdminPaymentController } from './settings/admin-payment.controller';
 import { AdminUtmeDateController } from './settings/admin-utme-date.controller';
@@ -43,6 +44,7 @@ import { EngagementModule } from '../engagement/engagement.module';
     AdminBlogController,
     AdminSettingsController,
     AdminEmailRemindersController,
+    AdminEmailsController,
     AdminFreeQuotaController,
     AdminPaymentController,
     AdminUtmeDateController,
