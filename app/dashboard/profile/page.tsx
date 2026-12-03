@@ -8,6 +8,7 @@ import { apiClient, ApiError } from "@/lib/api/client";
 import { signOut } from "@/lib/api/auth";
 import UserAvatar from "@/app/components/UserAvatar";
 import AvatarPicker from "@/app/components/AvatarPicker";
+import { PushSettingPanel } from "@/app/components/PushNotifications";
 import { useUser } from "@/app/context/UserContext";
 import type { AvatarFullConfig } from "react-nice-avatar";
 
@@ -256,6 +257,8 @@ export default function ProfilePage() {
             </div>
           </div>
         </div>
+
+        <PushSettingPanel />
 
         {/* Editable profile form */}
         <form onSubmit={handleSave} className="glass-panel p-6 rounded-2xl space-y-5">

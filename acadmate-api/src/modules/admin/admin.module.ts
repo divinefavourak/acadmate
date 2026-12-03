@@ -21,6 +21,8 @@ import { AdminEmailRemindersController } from './settings/admin-email-reminders.
 import { AdminFreeQuotaController } from './settings/admin-free-quota.controller';
 import { AdminPaymentController } from './settings/admin-payment.controller';
 import { AdminUtmeDateController } from './settings/admin-utme-date.controller';
+import { AdminPushController } from './settings/admin-push.controller';
+import { PushModule } from '../push/push.module';
 import { AdminNotesController } from './notes/admin-notes.controller';
 import { AdminNotesService } from './notes/admin-notes.service';
 import { BlogModule } from '../blog/blog.module';
@@ -30,7 +32,7 @@ import { AuthModule } from '../auth/auth.module';
 import { EngagementModule } from '../engagement/engagement.module';
 
 @Module({
-  imports: [BlogModule, SettingsModule, UploadModule, AuthModule, EngagementModule],
+  imports: [BlogModule, SettingsModule, UploadModule, AuthModule, EngagementModule, PushModule],
   controllers: [
     AdminQuestionsController,
     AdminImportsController,
@@ -46,6 +48,7 @@ import { EngagementModule } from '../engagement/engagement.module';
     AdminFreeQuotaController,
     AdminPaymentController,
     AdminUtmeDateController,
+    AdminPushController,
     AdminNotesController,
   ],
   providers: [

@@ -7,6 +7,7 @@ import EmailRemindersCard from "./EmailRemindersCard";
 import FreeQuotaCard from "./FreeQuotaCard";
 import PaymentCard from "./PaymentCard";
 import UtmeDateCard from "./UtmeDateCard";
+import PushCard from "./PushCard";
 
 interface ExamAvailability {
   utme: boolean;
@@ -148,6 +149,8 @@ export default function ExamSettingsPage() {
       <UtmeDateCard />
 
       <EmailRemindersCard />
+
+      <PushCard />
     </div>
   );
 }

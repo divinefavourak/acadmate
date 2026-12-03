@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { ExamExpiryService } from '../exams/exam-expiry.service';
 import { PastQuestionsService } from '../past-questions/past-questions.service';
 import { EngagementService } from '../engagement/engagement.service';
+import { PushService } from '../push/push.service';
 
 @Injectable()
 export class SchedulerService {
@@ -12,6 +13,7 @@ export class SchedulerService {
     private readonly examExpiry: ExamExpiryService,
     private readonly pastQuestions: PastQuestionsService,
     private readonly engagement: EngagementService,
+    private readonly push: PushService,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -56,6 +58,19 @@ export class SchedulerService {
       await this.engagement.sendReminderBatch();
     } catch (err) {
       this.logger.error('sendPracticeReminders cron failed', err instanceof Error ? err.stack : String(err));
+    }
+  }
+
+  /**
+   * Streak saver: push to subscribed students whose streak ends at midnight.
+   * 19:00 Lagos time, after school and lessons, with the evening still ahead.
+   */
+  @Cron('0 19 * * *', { name: 'streakPushes', timeZone: 'Africa/Lagos' })
+  async sendStreakPushes() {
+    try {
+      await this.push.sendStreakReminders();
+    } catch (err) {
+      this.logger.error('sendStreakPushes cron failed', err instanceof Error ? err.stack : String(err));
     }
   }
 }
