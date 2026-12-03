@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { markdownComponents } from "./markdownComponents";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { apiClient, ApiError } from "@/lib/api/client";
@@ -209,7 +210,7 @@ export default function MarkdownEditor({
       ) : (
         <div className="prose prose-invert prose-sm max-w-none p-5 rounded-xl bg-slate-900/40 border border-slate-700 min-h-[400px]">
           {value.trim() ? (
-            <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>{value}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={markdownComponents}>{value}</ReactMarkdown>
           ) : (
             <p className="text-slate-500 italic">Nothing to preview yet — start writing.</p>
           )}

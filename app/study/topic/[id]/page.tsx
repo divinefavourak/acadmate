@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { markdownComponents } from "@/app/components/markdownComponents";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import Loader from "@/app/components/Loader";
@@ -156,7 +157,7 @@ export default function StudyTopicPage({ params }: { params: Promise<{ id: strin
           </div>
         ) : (
           <div className="prose dark:prose-invert max-w-none prose-headings:font-bold prose-a:text-brand-600 dark:prose-a:text-brand-400 prose-img:rounded-xl prose-code:before:content-none prose-code:after:content-none">
-            <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+            <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={markdownComponents}>
               {note.body}
             </ReactMarkdown>
           </div>

@@ -8,6 +8,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { categoryLabel, type BlogCategory } from "../categories";
+import { markdownComponents } from "@/app/components/markdownComponents";
 
 export interface BlogPostDetail {
   id: string;
@@ -107,6 +108,7 @@ export function BlogPostContent({ post }: { post: BlogPostDetail }) {
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkMath]}
           rehypePlugins={[rehypeKatex]}
+          components={markdownComponents}
         >
           {post.body}
         </ReactMarkdown>
