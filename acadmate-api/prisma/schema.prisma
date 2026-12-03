@@ -767,10 +767,77 @@ model BlogPost {
   updatedAt     DateTime     @updatedAt
 
   author User @relation("AuthoredBlogPosts", fields: [authorId], references: [id], onDelete: Cascade)
+  emailCampaigns EmailCampaign[]
 
   @@index([publishedAt])
   @@index([category, publishedAt])
   @@map("blog_posts")
+}
+
+// ─── Email campaigns ─────────────────────────────────────────────────────────
+// One-off emails an admin writes in Admin → Emails: news, an announcement, or a
+// blog post sent to every student. On Send, the audience is copied into
+// email_campaign_recipients, and a job drips the sends out within the daily
+// limit (Gmail caps the account per day). See EmailCampaignsService.
+model EmailCampaign {
+  id          String              @id @default(cuid())
+  subject     String
+  preheader   String? // the line inbox lists show after the subject
+  body        String              @db.Text // Markdown
+  audience    EmailAudience       @default(ALL)
+  status      EmailCampaignStatus @default(DRAFT)
+  blogPostId  String? // a post shown as a card under the message
+  createdById String? // plain id, so the record outlives the account
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  blogPost   BlogPost?                @relation(fields: [blogPostId], references: [id], onDelete: SetNull)
+  recipients EmailCampaignRecipient[]
+
+  @@index([status, startedAt])
+  @@map("email_campaigns")
+}
+
+// userId is a plain id, not a relation: a deleted account is skipped at send
+// time, and the campaign's counts stay intact.
+model EmailCampaignRecipient {
+  id         String               @id @default(cuid())
+  campaignId String
+  userId     String
+  status     EmailRecipientStatus @default(PENDING)
+  sentAt     DateTime?
+  error      String?
+
+  campaign EmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId])
+  @@index([campaignId, status])
+  @@index([userId, sentAt])
+  @@index([sentAt])
+  @@map("email_campaign_recipients")
+}
+
+enum EmailAudience {
+  ALL
+  FREE
+  PREMIUM
+}
+
+enum EmailCampaignStatus {
+  DRAFT
+  SENDING
+  PAUSED
+  SENT
+  CANCELLED
+}
+
+enum EmailRecipientStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
 }
 
 // ─── Forum ───────────────────────────────────────────────────────────────────

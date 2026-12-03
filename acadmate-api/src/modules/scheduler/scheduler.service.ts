@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { ExamExpiryService } from '../exams/exam-expiry.service';
 import { PastQuestionsService } from '../past-questions/past-questions.service';
 import { EngagementService } from '../engagement/engagement.service';
+import { EmailCampaignsService } from '../engagement/email-campaigns.service';
 import { PushService } from '../push/push.service';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class SchedulerService {
     private readonly examExpiry: ExamExpiryService,
     private readonly pastQuestions: PastQuestionsService,
     private readonly engagement: EngagementService,
+    private readonly campaigns: EmailCampaignsService,
     private readonly push: PushService,
   ) {}
 
@@ -58,6 +60,20 @@ export class SchedulerService {
       await this.engagement.sendReminderBatch();
     } catch (err) {
       this.logger.error('sendPracticeReminders cron failed', err instanceof Error ? err.stack : String(err));
+    }
+  }
+
+  /**
+   * Admin-written emails (Admin → Emails) go out in small batches through the
+   * day, within their daily limit. The service itself skips 21:00 to 07:00
+   * Lagos time, so this can run every 15 minutes around the clock.
+   */
+  @Cron('*/15 * * * *', { name: 'emailCampaigns' })
+  async sendEmailCampaigns() {
+    try {
+      await this.campaigns.sendDueBatch();
+    } catch (err) {
+      this.logger.error('sendEmailCampaigns cron failed', err instanceof Error ? err.stack : String(err));
     }
   }
 

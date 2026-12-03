@@ -216,4 +216,16 @@ export class MailService implements OnModuleInit {
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     });
   }
+
+  /**
+   * An email an admin wrote (Admin → Emails), already rendered. Same
+   * unsubscribe headers as the reminders, since it goes to many students.
+   */
+  async sendCampaign(to: string, subject: string, html: string, unsubscribeLink: string) {
+    if (!this.ready) throw new Error('Gmail API is not configured');
+    await this.sendMail(to, subject, html, {
+      'List-Unsubscribe': `<${unsubscribeLink}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    });
+  }
 }
