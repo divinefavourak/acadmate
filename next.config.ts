@@ -1,8 +1,15 @@
 import type { NextConfig } from "next";
 
+// Set by the Cloudflare build (open-next.config.ts / the deploy workflow).
+const onCloudflare = process.env.ACADMATE_TARGET === "cloudflare";
+
 const nextConfig: NextConfig = {
   /* config options here */
   allowedDevOrigins: ['10.230.215.117'],
+
+  // Vercel resizes next/image for us; Workers would need the paid Images
+  // product. The two images (logo, landing art) are small, so serve them as is.
+  ...(onCloudflare ? { images: { unoptimized: true } } : {}),
 
   async headers() {
     return [

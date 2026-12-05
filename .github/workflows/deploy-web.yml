@@ -1,0 +1,73 @@
+name: Deploy Web (Cloudflare)
+
+# Builds the Next.js site with OpenNext and deploys it to the `acadmate-web`
+# Cloudflare Worker on every push to master (see wrangler.jsonc and
+# open-next.config.ts). Built here, on Linux: the OpenNext build isn't reliable
+# on Windows.
+#
+# Needs two repository secrets:
+#   CLOUDFLARE_API_TOKEN   token with Workers Scripts, R2 and D1 edit rights
+#   CLOUDFLARE_ACCOUNT_ID  the account that owns acadmate-web
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - 'acadmate-api/**'
+      - 'docs/**'
+      - '**/*.md'
+      - '.github/workflows/ci-backend.yml'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits rather than cancelling one mid-upload.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ACADMATE_TARGET: cloudflare
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Public values, baked into the client bundle at build time.
+      NEXT_PUBLIC_API_URL: https://api.akanbi.dev
+      NEXT_PUBLIC_SITE_URL: https://acadmate.com.ng
+    steps:
+      - name: Check required secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=0
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!v}" ]; then echo "::error::Missing required secret: $v"; missing=1; fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+        with:
+          # 24 ships npm 11, which wrote package-lock.json; npm 10 rejects it
+          # (it wants @opennextjs/cloudflare's optional diff@9 peer locked).
+          node-version: '24'
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Build (OpenNext)
+        run: npx opennextjs-cloudflare build
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx opennextjs-cloudflare deploy

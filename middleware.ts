@@ -83,11 +83,14 @@ function isUnderRoute(pathname: string, routes: readonly string[]): boolean {
  * code as the live site, so it is kept out of search results: otherwise Google
  * would see two copies of every past-question page.
  */
+// Copies that must stay out of search results: beta, and the Cloudflare
+// workers.dev address (the same site under a second host name).
 function isBetaHost(req: NextRequest): boolean {
-  return (req.headers.get("host") ?? "").toLowerCase().startsWith("beta.");
+  const host = (req.headers.get("host") ?? "").toLowerCase();
+  return host.startsWith("beta.") || host.endsWith(".workers.dev");
 }
 
-export default async function proxy(req: NextRequest) {
+export default async function middleware(req: NextRequest) {
   const res = await gate(req);
   // A header rather than robots.txt: a crawler blocked by robots.txt never
   // sees noindex, and can still list the bare URLs.
