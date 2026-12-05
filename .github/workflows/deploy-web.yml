@@ -10,7 +10,7 @@ name: Deploy Web (Cloudflare)
 #   CLOUDFLARE_ACCOUNT_ID  the account that owns acadmate-web
 on:
   push:
-    branches: [master]
+    branches: [master, chore/cloudflare-trial]  # TEMP: trial run, remove before merge
     paths-ignore:
       - 'acadmate-api/**'
       - 'docs/**'
