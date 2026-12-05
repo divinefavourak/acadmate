@@ -55,7 +55,9 @@ jobs:
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
         with:
-          node-version: '22'
+          # 24 ships npm 11, which wrote package-lock.json; npm 10 rejects it
+          # (it wants @opennextjs/cloudflare's optional diff@9 peer locked).
+          node-version: '24'
           cache: npm
 
       - name: Install
