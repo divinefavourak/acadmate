@@ -13,6 +13,7 @@ import { CurrentUser, JwtUser } from '../../../common/decorators/current-user.de
 import { countErrorRows, ImportService } from './import.service';
 import { AWAITING_RELEASE, publishDecision, releasedImportIds } from './publish-rule';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SitePagesService } from '../../../cache/site-pages.service';
 
 /**
  * Imports finished before the error count was fixed stored only validation failures as errors, so a file whose
@@ -46,6 +47,7 @@ export class AdminImportsController {
   constructor(
     private readonly importService: ImportService,
     private readonly prisma: PrismaService,
+    private readonly sitePages: SitePagesService,
   ) {}
 
   @Post()
@@ -189,6 +191,7 @@ export class AdminImportsController {
       },
     }).catch(() => {});
 
+    this.sitePages.changed();
     return { published: result.count };
   }
 }
