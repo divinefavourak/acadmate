@@ -1,12 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CacheService } from '../../../cache/cache.service';
+import { SitePagesService } from '../../../cache/site-pages.service';
 
 @Injectable()
 export class AdminSubjectsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cache: CacheService,
+    private readonly sitePages: SitePagesService,
   ) {}
 
   // ─── Subjects ─────────────────────────────────────────────────────────────
@@ -82,6 +84,7 @@ export class AdminSubjectsService {
       data: { ...dto, ...(dto.code && { code: dto.code.toUpperCase() }) },
     });
     await this.cache.delByPrefix('subjects:');
+    this.sitePages.changed();
     return result;
   }
 
@@ -90,6 +93,7 @@ export class AdminSubjectsService {
     if (!subject) throw new NotFoundException('Subject not found');
     await this.prisma.subject.delete({ where: { id } });
     await this.cache.delByPrefix('subjects:');
+    this.sitePages.changed();
     return { deleted: true };
   }
 
@@ -124,6 +128,7 @@ export class AdminSubjectsService {
     if (!topic) throw new NotFoundException('Topic not found');
     const result = await this.prisma.topic.update({ where: { id }, data: dto });
     await this.cache.delByPrefix('subjects:');
+    this.sitePages.changed();
     return result;
   }
 
@@ -132,6 +137,7 @@ export class AdminSubjectsService {
     if (!topic) throw new NotFoundException('Topic not found');
     await this.prisma.topic.delete({ where: { id } });
     await this.cache.delByPrefix('subjects:');
+    this.sitePages.changed();
     return { deleted: true };
   }
 }

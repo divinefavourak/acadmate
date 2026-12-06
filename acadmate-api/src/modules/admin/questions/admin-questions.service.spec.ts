@@ -18,7 +18,7 @@ function setup() {
     adminActivityLog: { create: asyncMock().mockResolvedValue({}) },
   };
   const cache = { delByPrefix: asyncMock().mockResolvedValue(undefined) };
-  return { service: new AdminQuestionsService(prisma as never, cache as never), prisma };
+  return { service: new AdminQuestionsService(prisma as never, cache as never, { changed: jest.fn() } as never), prisma };
 }
 
 describe('AdminQuestionsService.bulkPublish', () => {

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CacheService } from '../../../cache/cache.service';
+import { SitePagesService } from '../../../cache/site-pages.service';
 import { Difficulty, ExamType, Prisma } from '@prisma/client';
 import { syncContentHash } from '../imports/question-identity';
 import { publishDecision } from '../imports/publish-rule';
@@ -33,6 +34,7 @@ export class AdminQuestionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cache: CacheService,
+    private readonly sitePages: SitePagesService,
   ) {}
 
   // ─── Auto-validate after create/update (ported verbatim) ─────────────────
@@ -186,6 +188,7 @@ export class AdminQuestionsService {
       this.cache.delByPrefix('questions:browse:'),
       this.cache.delByPrefix('subjects:'), // _count on subjects changes
     ]);
+    this.sitePages.changed();
     return question;
   }
 
@@ -263,6 +266,7 @@ export class AdminQuestionsService {
       this.cache.delByPrefix('questions:browse:'),
       this.cache.delByPrefix('subjects:'), // subjectId may have changed — _count on subjects changes
     ]);
+    this.sitePages.changed();
     return question;
   }
 
@@ -281,6 +285,7 @@ export class AdminQuestionsService {
       this.cache.delByPrefix('questions:browse:'),
       this.cache.delByPrefix('subjects:'), // _count on subjects changes
     ]);
+    this.sitePages.changed();
     return { deleted: true };
   }
 
@@ -310,6 +315,7 @@ export class AdminQuestionsService {
       this.cache.delByPrefix('questions:'),
       this.cache.delByPrefix('subjects:'), // _count on subjects changes
     ]);
+    this.sitePages.changed();
     return { updated: result.count, skippedFlagged };
   }
 
@@ -319,6 +325,7 @@ export class AdminQuestionsService {
     await this.prisma.adminActivityLog.create({
       data: { adminId, action: 'BULK_DELETE', details: { count: result.count } },
     }).catch(() => {});
+    this.sitePages.changed();
     return { deleted: result.count };
   }
 
@@ -361,6 +368,7 @@ export class AdminQuestionsService {
       this.cache.delByPrefix('questions:browse:'),
       this.cache.delByPrefix('subjects:'), // isPublished changed — _count on subjects changes
     ]);
+    this.sitePages.changed();
     return question;
   }
 
