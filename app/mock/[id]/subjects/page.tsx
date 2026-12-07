@@ -18,7 +18,7 @@ interface SubjectOptions {
 
 const RULES = [
   { icon: "🖥️", text: "This exam runs in fullscreen. Exiting fullscreen counts as a violation." },
-  { icon: "🔄", text: `Leaving this page for more than ${AWAY_GRACE_SECONDS} seconds (another tab or app) counts as a strike. The screen stays on while you work.` },
+  { icon: "🔄", text: `Leaving this page for ${AWAY_GRACE_SECONDS} seconds or more (another tab or app) counts as a strike. We try to keep your screen on; if your phone still dims, tap the screen now and then so it doesn't lock.` },
   { icon: "⚠️", text: "You have 2 strikes. Exhausting them auto-submits your exam immediately." },
   { icon: "🚫", text: "Copying, cutting, and right-clicking are disabled during the exam." },
   { icon: "⏱️", text: "The timer starts the moment you click Begin. It does not pause." },

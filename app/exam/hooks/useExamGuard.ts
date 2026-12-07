@@ -65,6 +65,8 @@ export function useExamGuard(
 
   const strikesRef = useRef(0);
   const dedupeRef = useRef(false);
+  // When the last strike was issued, so one absence never costs two strikes.
+  const lastStrikeAtRef = useRef(0);
   const doneRef = useRef(false);
   // Only penalise after the user has actually entered fullscreen at least once
   const fullscreenEverRef = useRef(false);
@@ -101,6 +103,7 @@ export function useExamGuard(
     // Dedupe: simultaneous fullscreenchange + visibilitychange counts as one event
     dedupeRef.current = true;
     setTimeout(() => { dedupeRef.current = false; }, 1500);
+    lastStrikeAtRef.current = Date.now();
 
     strikesRef.current += 1;
     const strike = strikesRef.current;
@@ -163,8 +166,12 @@ export function useExamGuard(
       }
       if (hiddenAt === null) return;
       const away = Date.now() - hiddenAt;
+      // A desktop browser leaves fullscreen as the tab is hidden, and that
+      // already cost a strike (fired just before or after hiding, hence the
+      // slack). The same absence must not cost a second one on return.
+      const struckThisAbsence = lastStrikeAtRef.current >= hiddenAt - 1500;
       hiddenAt = null;
-      if (away >= AWAY_GRACE_MS) issueStrike("tab");
+      if (away >= AWAY_GRACE_MS && !struckThisAbsence) issueStrike("tab");
     };
     document.addEventListener("visibilitychange", onChange);
     return () => document.removeEventListener("visibilitychange", onChange);
@@ -176,13 +183,19 @@ export function useExamGuard(
   // hidden, so it is taken again on every return.
   useEffect(() => {
     if (!enabled) return;
-    let sentinel: WakeLockSentinel | null = null;
+    // Every lock taken, in case two requests overlap across a hide and return.
+    const sentinels = new Set<WakeLockSentinel>();
     let cancelled = false;
     const acquire = async () => {
       if (cancelled || document.hidden || !("wakeLock" in navigator)) return;
       try {
-        sentinel = await navigator.wakeLock.request("screen");
-        if (cancelled) void sentinel.release().catch(() => {});
+        const sentinel = await navigator.wakeLock.request("screen");
+        if (cancelled) {
+          void sentinel.release().catch(() => {});
+          return;
+        }
+        sentinels.add(sentinel);
+        sentinel.addEventListener("release", () => sentinels.delete(sentinel));
       } catch {
         // Refused (battery saver, unsupported, not a secure context): the
         // grace period above still forgives short absences.
@@ -194,7 +207,8 @@ export function useExamGuard(
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", onVisible);
-      void sentinel?.release().catch(() => {});
+      for (const s of sentinels) void s.release().catch(() => {});
+      sentinels.clear();
     };
   }, [enabled]);
 

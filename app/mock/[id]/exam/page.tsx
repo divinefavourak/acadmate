@@ -469,7 +469,7 @@ function StrikeWarningModal({
   onDismiss: () => void;
 }) {
   const { type, strike, isFinal } = warning;
-  const reason = type === "tab" ? `You left the exam page for more than ${AWAY_GRACE_SECONDS} seconds` : "You exited fullscreen mode";
+  const reason = type === "tab" ? `You left the exam page for ${AWAY_GRACE_SECONDS} seconds or more` : "You exited fullscreen mode";
 
   return (
     <div className="fixed inset-0 z-999 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">

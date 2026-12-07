@@ -801,7 +801,7 @@ function StrikeWarningModal({
 
   const reason =
     type === "tab"
-      ? `You left the exam page for more than ${AWAY_GRACE_SECONDS} seconds`
+      ? `You left the exam page for ${AWAY_GRACE_SECONDS} seconds or more`
       : "You exited fullscreen mode";
 
 
