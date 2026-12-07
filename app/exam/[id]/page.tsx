@@ -9,7 +9,7 @@ import Calculator from "../components/Calculator";
 import MathText from "@/app/components/MathText";
 import Loader from "@/app/components/Loader";
 import { apiClient } from "@/lib/api/client";
-import { useExamGuard } from "../hooks/useExamGuard";
+import { useExamGuard, AWAY_GRACE_SECONDS } from "../hooks/useExamGuard";
 import type { StrikeWarning } from "../hooks/useExamGuard";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
 import ExamBriefing from "../components/ExamBriefing";
@@ -801,7 +801,7 @@ function StrikeWarningModal({
 
   const reason =
     type === "tab"
-      ? "You left the exam page (another tab or app)"
+      ? `You left the exam page for more than ${AWAY_GRACE_SECONDS} seconds`
       : "You exited fullscreen mode";
 
 

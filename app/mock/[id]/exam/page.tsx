@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/client";
 import { mockFetch } from "@/lib/api/mockClient";
-import { useExamGuard } from "@/app/exam/hooks/useExamGuard";
+import { useExamGuard, AWAY_GRACE_SECONDS } from "@/app/exam/hooks/useExamGuard";
 import type { StrikeWarning } from "@/app/exam/hooks/useExamGuard";
 import Calculator from "@/app/exam/components/Calculator";
 import MathText from "@/app/components/MathText";
@@ -469,7 +469,7 @@ function StrikeWarningModal({
   onDismiss: () => void;
 }) {
   const { type, strike, isFinal } = warning;
-  const reason = type === "tab" ? "You switched to another tab or window" : "You exited fullscreen mode";
+  const reason = type === "tab" ? `You left the exam page for more than ${AWAY_GRACE_SECONDS} seconds` : "You exited fullscreen mode";
 
   return (
     <div className="fixed inset-0 z-999 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">

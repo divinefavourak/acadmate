@@ -2,6 +2,7 @@ import { useState } from "react";
 import { BrandMark } from "@/app/components/BrandMark";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
 import { modeLabel } from "@/lib/examModes";
+import { AWAY_GRACE_SECONDS } from "../hooks/useExamGuard";
 
 interface Props {
   mode: string;
@@ -19,7 +20,7 @@ const MODE_LABEL: Record<string, string> = {
 // The fullscreen rule is desktop-only: phones skip fullscreen (see useCoarsePointer).
 const FULLSCREEN_RULE = { icon: "🖥️", text: "This exam runs in fullscreen. Exiting fullscreen counts as a violation." };
 const RULES = [
-  { icon: "🔄", text: "Switching tabs or apps is detected. Stay on this page for the entire session." },
+  { icon: "🔄", text: `Leaving this page for more than ${AWAY_GRACE_SECONDS} seconds (another tab or app) counts as a strike. The screen stays on while you work.` },
   { icon: "⚠️", text: "You have 2 strikes. Exhausting them auto-submits your exam immediately." },
   { icon: "🚫", text: "Copying, cutting, and right-clicking are disabled during the exam." },
   { icon: "⏱️", text: "The timer starts the moment you click Begin. It does not pause." },

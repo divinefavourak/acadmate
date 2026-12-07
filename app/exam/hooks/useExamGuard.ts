@@ -3,6 +3,9 @@
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 
 const MAX_STRIKES = 2;
+/** Leaving the page for less than this is forgiven (see the visibility effect). */
+export const AWAY_GRACE_SECONDS = 15;
+const AWAY_GRACE_MS = AWAY_GRACE_SECONDS * 1000;
 
 // Keyboard Lock API (Chrome and Edge on desktop). In fullscreen the browser
 // normally takes Esc for itself and leaves fullscreen before the page sees the
@@ -145,13 +148,55 @@ export function useExamGuard(
     };
   }, [enabled, issueStrike, requireFullscreen]);
 
-  // Track tab visibility
+  // Track tab visibility. On phones the page also goes hidden for things that
+  // aren't cheating: a notification pulled down, a glance at the clock, the
+  // screen dimming. So a short absence is forgiven and the strike is judged on
+  // return, from how long the page was away. Timers are frozen in hidden pages
+  // on phones, so the time is measured, not counted down.
   useEffect(() => {
     if (!enabled) return;
-    const onChange = () => { if (document.hidden) issueStrike("tab"); };
+    let hiddenAt: number | null = document.hidden ? Date.now() : null;
+    const onChange = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt === null) return;
+      const away = Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (away >= AWAY_GRACE_MS) issueStrike("tab");
+    };
     document.addEventListener("visibilitychange", onChange);
     return () => document.removeEventListener("visibilitychange", onChange);
   }, [enabled, issueStrike]);
+
+  // Keep the screen on while the exam runs. Without it a phone locks after
+  // 30 s or so of reading, the page goes hidden, and the student is struck
+  // for reading slowly. The browser drops the lock whenever the page is
+  // hidden, so it is taken again on every return.
+  useEffect(() => {
+    if (!enabled) return;
+    let sentinel: WakeLockSentinel | null = null;
+    let cancelled = false;
+    const acquire = async () => {
+      if (cancelled || document.hidden || !("wakeLock" in navigator)) return;
+      try {
+        sentinel = await navigator.wakeLock.request("screen");
+        if (cancelled) void sentinel.release().catch(() => {});
+      } catch {
+        // Refused (battery saver, unsupported, not a secure context): the
+        // grace period above still forgives short absences.
+      }
+    };
+    const onVisible = () => { if (!document.hidden) void acquire(); };
+    void acquire();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      void sentinel?.release().catch(() => {});
+    };
+  }, [enabled]);
 
   const dismissWarning = useCallback(() => {
     setWarning(null);

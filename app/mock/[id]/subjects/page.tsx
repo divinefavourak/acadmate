@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/client";
 import { mockFetch } from "@/lib/api/mockClient";
+import { AWAY_GRACE_SECONDS } from "@/app/exam/hooks/useExamGuard";
 
 interface SubjectOptions {
   compulsory: string[];
@@ -17,7 +18,7 @@ interface SubjectOptions {
 
 const RULES = [
   { icon: "🖥️", text: "This exam runs in fullscreen. Exiting fullscreen counts as a violation." },
-  { icon: "🔄", text: "Switching tabs or apps is detected. Stay on this page for the entire session." },
+  { icon: "🔄", text: `Leaving this page for more than ${AWAY_GRACE_SECONDS} seconds (another tab or app) counts as a strike. The screen stays on while you work.` },
   { icon: "⚠️", text: "You have 2 strikes. Exhausting them auto-submits your exam immediately." },
   { icon: "🚫", text: "Copying, cutting, and right-clicking are disabled during the exam." },
   { icon: "⏱️", text: "The timer starts the moment you click Begin. It does not pause." },
