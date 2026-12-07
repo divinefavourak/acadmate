@@ -129,8 +129,10 @@ export class UsersService {
   ) {
     const { name, age, institution, utmeSubjectIds, avatarConfig, avatarUrl } = dto;
 
-    // English, Maths and General Knowledge are compulsory and added automatically
-    // at exam time; the student picks 2–3 electives beyond those.
+    // A JAMB combination: Use of English is automatic, and the student picks the
+    // other subjects (Mathematics included). General Knowledge is a Post-UTME
+    // paper, not a UTME subject. Post-UTME papers add English, Maths and GK
+    // themselves and skip overlaps.
     const uniqueIds = [...new Set(utmeSubjectIds)];
     if (uniqueIds.length < 2 || uniqueIds.length > 3) {
       throw new BadRequestException('Please select 2 or 3 elective subjects.');
@@ -142,9 +144,9 @@ export class UsersService {
     if (subjects.length !== uniqueIds.length) {
       throw new BadRequestException('One or more selected subjects are invalid.');
     }
-    if (subjects.some((s) => ['ENG', 'MTH', 'GEN'].includes(s.code))) {
+    if (subjects.some((s) => ['ENG', 'GEN'].includes(s.code))) {
       throw new BadRequestException(
-        'English, Mathematics and General Knowledge are compulsory and added automatically — please pick other electives.',
+        'Use of English is added automatically and General Knowledge is not a UTME subject. Please pick other subjects.',
       );
     }
 

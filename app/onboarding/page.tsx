@@ -9,6 +9,7 @@ import AvatarPicker from "@/app/components/AvatarPicker";
 import UserAvatar from "@/app/components/UserAvatar";
 import type { AvatarFullConfig } from "react-nice-avatar";
 import { clearReferral, readReferral } from "@/lib/referral";
+import { NOT_PICKABLE_CODES, UTME_COMPULSORY_LABELS, UTME_PICKS } from "@/lib/utmeSubjects";
 
 interface Subject {
   id: string;
@@ -33,10 +34,6 @@ interface MeResponse {
 
 const TOTAL_STEPS = 3;
 
-// Compulsory subjects, added automatically for Mock & Post-UTME papers.
-// The student picks 2–3 electives beyond these.
-const COMPULSORY_CODES = ["ENG", "MTH", "GEN"];
-const COMPULSORY_LABELS = ["Use of English", "Mathematics", "General Knowledge"];
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -71,7 +68,7 @@ export default function OnboardingPage() {
         // Strip any compulsory subjects persisted by older profiles — the picker
         // only deals with electives now, so they'd otherwise fail backend validation.
         const compulsoryIds = new Set(
-          subjectList.filter((s) => COMPULSORY_CODES.includes(s.code)).map((s) => s.id),
+          subjectList.filter((s) => NOT_PICKABLE_CODES.includes(s.code)).map((s) => s.id),
         );
         if (meR.status === "fulfilled") {
           const user = meR.value;
@@ -95,7 +92,7 @@ export default function OnboardingPage() {
   }, [router]);
 
   const otherSubjects = useMemo(
-    () => subjects.filter((s) => !COMPULSORY_CODES.includes(s.code)),
+    () => subjects.filter((s) => !NOT_PICKABLE_CODES.includes(s.code)),
     [subjects],
   );
 
@@ -110,7 +107,7 @@ export default function OnboardingPage() {
     setUtmeSubjectIds((prev) =>
       prev.includes(id)
         ? prev.filter((x) => x !== id)
-        : prev.length < 3
+        : prev.length < UTME_PICKS
         ? [...prev, id]
         : prev,
     );
@@ -127,8 +124,8 @@ export default function OnboardingPage() {
   }
 
   function validateStep2(): string | null {
-    if (selectedElectives.length < 2 || selectedElectives.length > 3) {
-      return "Please pick 2 or 3 elective subjects (English, Maths & General Knowledge are automatic).";
+    if (selectedElectives.length !== UTME_PICKS) {
+      return `Please pick ${UTME_PICKS} subjects. Use of English is added automatically.`;
     }
     return null;
   }
@@ -259,7 +256,7 @@ export default function OnboardingPage() {
                 className="w-full px-4 py-3 rounded-xl bg-white/50 dark:bg-black/50 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/50 transition-all"
               />
               <p className="text-xs text-slate-500 pt-1">
-                The university you&apos;re aiming for. Drives Post-UTME paper selection.
+                The university you&apos;re aiming for.
               </p>
             </div>
           </div>
@@ -270,12 +267,12 @@ export default function OnboardingPage() {
             <div>
               <h2 className="font-semibold text-lg">Your subjects</h2>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                English, Mathematics and General Knowledge are compulsory. Pick 2 or 3 electives to complete your combination. We&apos;ll use this for Mock and Post-UTME papers.
+                Use of English is compulsory in JAMB. Pick the 3 other subjects you&apos;ll write: they set your daily challenge and Post-UTME papers.
               </p>
             </div>
 
             <div className="space-y-2">
-              {COMPULSORY_LABELS.map((label) => (
+              {UTME_COMPULSORY_LABELS.map((label) => (
                 <div key={label} className="flex items-center gap-3 p-3 rounded-xl border-2 border-brand-500 bg-brand-50/50 dark:bg-brand-900/20">
                   <div className="shrink-0 w-6 h-6 rounded-full bg-brand-600 flex items-center justify-center">
                     <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -293,9 +290,9 @@ export default function OnboardingPage() {
             <div>
               <div className="flex items-center justify-between mb-3">
                 <span className="text-sm font-medium">
-                  {utmeSubjectIds.length >= 2
-                    ? `${utmeSubjectIds.length} elective${utmeSubjectIds.length > 1 ? "s" : ""} selected`
-                    : `Pick ${2 - utmeSubjectIds.length} more (up to 3)`}
+                  {utmeSubjectIds.length >= UTME_PICKS
+                    ? `${UTME_PICKS} subjects selected`
+                    : `Pick ${UTME_PICKS - utmeSubjectIds.length} more`}
                 </span>
                 {utmeSubjectIds.length > 0 && (
                   <button
@@ -309,7 +306,7 @@ export default function OnboardingPage() {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {otherSubjects.map((s) => {
                   const selected = utmeSubjectIds.includes(s.id);
-                  const disabled = !selected && utmeSubjectIds.length >= 3;
+                  const disabled = !selected && utmeSubjectIds.length >= UTME_PICKS;
                   return (
                     <button
                       key={s.id}
