@@ -376,6 +376,12 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
     .filter((t) => t.total > 0 && t.correct / t.total < 0.5)
     .sort((a, b) => (a.correct / a.total) - (b.correct / b.total))
     .slice(0, 5);
+  // Results saved before skipped questions were counted hold answered-only
+  // totals: their subject totals add up to the answered count, not the whole
+  // paper. A weak topic there is still weak (skips can only lower a score),
+  // but "no weak topics" can't be claimed, as skipped ones may be missing.
+  const subjectTotal = subjectEntries.reduce((n, s) => n + s.total, 0);
+  const skipsUncounted = result.unanswered > 0 && subjectTotal <= result.correct + result.incorrect;
 
   const answers = result.examSession.userAnswers;
   const filteredAnswers = answers.filter((qa) => {
@@ -537,6 +543,8 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
             <p className="text-slate-500 text-sm">
               {allTopics.length === 0
                 ? "No topic data available."
+                : skipsUncounted
+                ? "No weak topics among the questions you answered. Skipped questions aren't counted by topic for this older result."
                 : "No weak topics this time: you got at least half right in every topic."}
             </p>
           ) : (
