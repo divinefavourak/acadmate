@@ -39,6 +39,10 @@ interface SubjectLite {
 const CURRENT_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: 6 }, (_, i) => CURRENT_YEAR + i);
 
+/** Order-free key for comparing two sets of subject picks. */
+function picksKey(ids: string[]): string {
+  return [...ids].sort().join(",");
+}
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -62,6 +66,9 @@ export default function ProfilePage() {
     institution: "",
   });
   const [utmeSubjectIds, setUtmeSubjectIds] = useState<string[]>([]);
+  // The picks as loaded or last saved, so an untouched selection isn't re-sent
+  // (profiles from before the 3-pick rule may hold 2, which the API still takes).
+  const [savedPicksKey, setSavedPicksKey] = useState("");
   const [subjects, setSubjects] = useState<SubjectLite[]>([]);
 
   useEffect(() => {
@@ -87,10 +94,10 @@ export default function ProfilePage() {
             courseChoice: u.studentProfile?.courseChoice ?? "",
             institution: u.studentProfile?.institution ?? "",
           });
-          setUtmeSubjectIds(
-            (u.studentProfile?.courseSubjectCombinations.map((c) => c.subjectId) ?? [])
-              .filter((id) => !compulsoryIds.has(id)),
-          );
+          const picks = (u.studentProfile?.courseSubjectCombinations.map((c) => c.subjectId) ?? [])
+            .filter((id) => !compulsoryIds.has(id));
+          setUtmeSubjectIds(picks);
+          setSavedPicksKey(picksKey(picks));
         }
       })
       .finally(() => setLoading(false));
@@ -125,7 +132,8 @@ export default function ProfilePage() {
     const electives = subjectsLoaded
       ? utmeSubjectIds.filter((id) => subjects.some((s) => s.id === id && !NOT_PICKABLE_CODES.includes(s.code)))
       : [];
-    if (subjectsLoaded && electives.length > 0 && electives.length !== UTME_PICKS) {
+    const picksChanged = picksKey(electives) !== savedPicksKey;
+    if (subjectsLoaded && picksChanged && electives.length > 0 && electives.length !== UTME_PICKS) {
       setError(`Pick ${UTME_PICKS} subjects besides English, or clear the selection.`);
       setSaving(false);
       return;
@@ -140,10 +148,11 @@ export default function ProfilePage() {
           targetYear: form.targetYear ? Number(form.targetYear) : undefined,
           courseChoice: form.courseChoice || undefined,
           institution: form.institution || undefined,
-          ...(subjectsLoaded ? { utmeSubjectIds: electives } : {}),
+          ...(subjectsLoaded && picksChanged ? { utmeSubjectIds: electives } : {}),
         }),
       });
       setProfile(updated);
+      if (subjectsLoaded && picksChanged) setSavedPicksKey(picksKey(electives));
       refetchUser();
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
