@@ -18,11 +18,11 @@ export default function V2Banner({ count }: { count?: string }) {
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
           </span>
-          <span className="font-extrabold uppercase tracking-wide">Acadmate v2 is coming!</span>{" "}
+          <span className="font-extrabold uppercase tracking-wide">Acadmate v2 is here!</span>{" "}
           {/* Phones get the short version: the banner stays pinned, so it has to stay small. */}
           <span className="text-white/90 sm:hidden">{count ? count.charAt(0).toUpperCase() + count.slice(1) : "Checked"} JAMB questions live.</span>
           <span className="text-white/90 hidden sm:inline">
-            A fresh new look, and {over}checked JAMB past questions with answers are already live.
+            A fresh new look, and {over}checked JAMB past questions with answers, free to read.
           </span>
         </p>
         <Link
