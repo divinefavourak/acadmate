@@ -8,6 +8,8 @@ import { useExamGuard, AWAY_GRACE_SECONDS } from "@/app/exam/hooks/useExamGuard"
 import type { StrikeWarning } from "@/app/exam/hooks/useExamGuard";
 import Calculator from "@/app/exam/components/Calculator";
 import MathText from "@/app/components/MathText";
+import PassageReader from "@/app/exam/components/PassageReader";
+import { splitPassage, previousWithPassage } from "@/lib/passage";
 import ConfirmModal from "@/app/components/ConfirmModal";
 import { BrandMark } from "@/app/components/BrandMark";
 
@@ -233,6 +235,7 @@ export default function MockExamPage() {
   if (!session) return null;
 
   const q = session.questions[current];
+  const passage = q ? splitPassage(q.text) : null;
   const answered = Object.values(answers).filter(Boolean).length;
   const total = session.questions.length;
   const progress = (answered / total) * 100;
@@ -309,11 +312,18 @@ export default function MockExamPage() {
         {q && (
           <div className="flex-1 space-y-4">
             <div className="bg-white/5 rounded-2xl p-5 space-y-3">
+              {passage && (
+                <PassageReader
+                  key={q.id}
+                  split={passage}
+                  sameAs={previousWithPassage(session.questions.map((x) => x.text), current, passage.passage)}
+                />
+              )}
               <div className="flex items-start gap-3">
                 <span className="shrink-0 w-7 h-7 rounded-full bg-brand-600/60 text-xs font-bold flex items-center justify-center text-brand-200">
                   {current + 1}
                 </span>
-                <MathText text={q.text} className="leading-relaxed text-white" />
+                <MathText text={passage ? passage.stem : q.text} className="leading-relaxed text-white" />
               </div>
               {q.imageUrl && (
                 <img src={q.imageUrl} alt="Question image" className="rounded-xl max-h-48 object-contain w-full bg-black/20" />
