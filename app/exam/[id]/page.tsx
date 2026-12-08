@@ -7,6 +7,8 @@ import Timer from "../components/Timer";
 import QuestionGrid from "../components/QuestionGrid";
 import Calculator from "../components/Calculator";
 import MathText from "@/app/components/MathText";
+import PassageReader from "../components/PassageReader";
+import { splitPassage, previousWithPassage } from "@/lib/passage";
 import Loader from "@/app/components/Loader";
 import { apiClient } from "@/lib/api/client";
 import { useExamGuard, AWAY_GRACE_SECONDS } from "../hooks/useExamGuard";
@@ -121,6 +123,9 @@ export default function ExamPage({ params }: { params: Promise<{ id: string }> }
   const questions = session?.questions ?? [];
   const currentSQ = questions[currentIndex];
   const currentQ = currentSQ?.question;
+  // A comprehension question's passage goes in its own reader (see lib/passage).
+  const passage = currentQ ? splitPassage(currentQ.text) : null;
+  const passageSameAs = passage ? previousWithPassage(questions.map((sq) => sq.question.text), currentIndex, passage.passage) : null;
 
   // Auto-save answer to backend
   const saveAnswer = useCallback(
@@ -492,8 +497,9 @@ export default function ExamPage({ params }: { params: Promise<{ id: string }> }
                   {currentQ.proseText.author ? ` by ${currentQ.proseText.author}` : ""}
                 </p>
               )}
+              {passage && <PassageReader key={currentQ.id} split={passage} sameAs={passageSameAs} />}
               <h2 className="text-lg sm:text-xl font-medium leading-relaxed">
-                <MathText text={currentQ.text} />
+                <MathText text={passage ? passage.stem : currentQ.text} />
               </h2>
               {currentQ.imageUrl && (
                 <img
