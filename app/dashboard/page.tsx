@@ -8,6 +8,7 @@ import DailyCard from "./components/DailyCard";
 import CountdownCard from "./components/CountdownCard";
 import WeakTopicsCard from "./components/WeakTopicsCard";
 import InviteCard from "./components/InviteCard";
+import ContinueLearningCard from "./components/ContinueLearningCard";
 import { PushPromptCard } from "@/app/components/PushNotifications";
 import { PremiumBadge, PremiumCrown } from "@/app/components/PremiumBadge";
 import { track } from "@/lib/track";
@@ -94,6 +95,11 @@ export default function DashboardPage() {
         <div className="mt-4 empty:hidden">
           <PushPromptCard />
         </div>
+      </motion.div>
+
+      {/* The lesson they were last reading; renders nothing until they start one */}
+      <motion.div variants={fadeUp} className="empty:hidden">
+        <ContinueLearningCard />
       </motion.div>
 
       {/* What to work on, and how long is left */}
