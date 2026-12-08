@@ -141,9 +141,23 @@ export class StudyService {
     });
     if (!topic) throw new NotFoundException('Topic not found');
 
-    const [premiumOk, read] = await Promise.all([
+    const [premiumOk, read, past] = await Promise.all([
       this.canReadPremium(userId),
       this.readNoteIds(userId, [topicId]),
+      // Real JAMB booklet questions tagged with this topic (the same kind the
+      // public past-question pages list): how often it comes up, since when.
+      this.prisma.question.aggregate({
+        where: {
+          topicId,
+          isPublished: true,
+          isFlagged: false,
+          examType: 'JAMB',
+          sourceType: { not: 'AI_ASSISTED' },
+          year: { not: null },
+        },
+        _count: { _all: true },
+        _min: { year: true },
+      }),
     ]);
     const locked = topic.notesAccess === 'PREMIUM' && !premiumOk;
 
@@ -156,6 +170,7 @@ export class StudyService {
         subject: topic.subject,
       },
       locked,
+      inExam: { questions: past._count._all, since: past._min.year },
       // A locked topic still shows its outline and first section as a preview.
       notes: topic.notes.map((n, i) => ({
         id: n.id,

@@ -10,6 +10,7 @@ import UserAvatar from "@/app/components/UserAvatar";
 import AvatarPicker from "@/app/components/AvatarPicker";
 import { PushSettingPanel } from "@/app/components/PushNotifications";
 import { useUser } from "@/app/context/UserContext";
+import { PremiumBadge } from "@/app/components/PremiumBadge";
 import type { AvatarFullConfig } from "react-nice-avatar";
 import { NOT_PICKABLE_CODES, UTME_COMPULSORY_LABELS, UTME_PICKS } from "@/lib/utmeSubjects";
 
@@ -18,6 +19,8 @@ interface UserProfile {
   name: string | null;
   email: string;
   role: string;
+  plan?: "FREE" | "PREMIUM";
+  createdAt?: string;
   studentProfile: {
     id: string;
     age: number | null;
@@ -255,12 +258,29 @@ export default function ProfilePage() {
               <span className="text-sm text-slate-500 dark:text-slate-400">Email</span>
               <span className="text-sm font-medium">{profile?.email}</span>
             </div>
-            <div className="flex justify-between items-center py-2">
-              <span className="text-sm text-slate-500 dark:text-slate-400">Role</span>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
-                {profile?.role}
-              </span>
+            <div className="flex justify-between items-center py-2 border-b border-slate-200 dark:border-slate-800">
+              <span className="text-sm text-slate-500 dark:text-slate-400">Plan</span>
+              {profile?.plan === "PREMIUM" ? (
+                <PremiumBadge />
+              ) : (
+                <span className="flex items-center gap-3">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    Free
+                  </span>
+                  <Link href="/dashboard/upgrade" className="text-sm font-semibold text-brand-600 dark:text-brand-400 hover:underline">
+                    See Premium
+                  </Link>
+                </span>
+              )}
             </div>
+            {profile?.createdAt && (
+              <div className="flex justify-between items-center py-2">
+                <span className="text-sm text-slate-500 dark:text-slate-400">Member since</span>
+                <span className="text-sm font-medium">
+                  {new Date(profile.createdAt).toLocaleDateString("en-NG", { month: "long", year: "numeric" })}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
