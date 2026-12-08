@@ -61,6 +61,9 @@ interface Quota {
 
 type Paywall = { kind: "premium" | "quota" } | null;
 
+/** Mirrors LEGACY_FREE_SESSION_CAP in acadmate-api/src/modules/quota/quota.service.ts. */
+const FREE_SESSION_CAP = 20;
+
 // A paywall the server answered with, tied to the request that got it, so
 // switching subject while a start is pending can't move it onto another one.
 type ServerPaywall = { kind: "premium" | "quota"; mode: Mode; subjectId: string } | null;
@@ -194,6 +197,12 @@ export default function NewExamPage() {
 
   const isFree = quota?.plan === "FREE";
   const limited = isFree && quota?.perSubject != null;
+  // Without the per-subject quota the server holds Free sessions to 20
+  // questions (LEGACY_FREE_SESSION_CAP): cap the slider there instead of
+  // letting the server cut it silently.
+  const sessionCap = isFree && !limited ? FREE_SESSION_CAP : null;
+  const practiceCount = Math.min(questionCount, sessionCap ?? 60);
+  const topicCount = Math.min(questionCount, sessionCap ?? 30);
 
   // Free questions left in a subject, or null when there's no limit.
   function freeLeft(subjectId: string): number | null {
@@ -274,8 +283,8 @@ export default function NewExamPage() {
             ...(selectedProseId ? { proseTextId: selectedProseId } : {}),
           }
         : mode === "TOPIC"
-        ? { mode: "TOPIC", subjectId: selectedSubject, topicId: selectedTopic, questionCount }
-        : { mode: "PRACTICE", subjectId: selectedSubject, questionCount };
+        ? { mode: "TOPIC", subjectId: selectedSubject, topicId: selectedTopic, questionCount: topicCount }
+        : { mode: "PRACTICE", subjectId: selectedSubject, questionCount: practiceCount };
 
     try {
       const data = await apiClient<{ examSession: { id: string } }>("/api/exams", {
@@ -443,7 +452,7 @@ export default function NewExamPage() {
                         key={s.id}
                         onClick={() => toggleSubject(s.id)}
                         disabled={isDisabled}
-                        className="flex flex-col items-center gap-2 group disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none"
+                        className="flex flex-col items-center gap-2 pt-6 min-w-0 overflow-hidden group disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none"
                       >
                         <Folder
                           color={SUBJECT_COLORS[i % SUBJECT_COLORS.length]}
@@ -522,7 +531,7 @@ export default function NewExamPage() {
                       key={s.id}
                       onClick={() => chooseSubject(s.id)}
                       disabled={s._count.questions === 0}
-                      className="flex flex-col items-center gap-2 group disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none"
+                      className="flex flex-col items-center gap-2 pt-6 min-w-0 overflow-hidden group disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none"
                     >
                       <Folder
                         color={SUBJECT_COLORS[i % SUBJECT_COLORS.length]}
@@ -549,17 +558,20 @@ export default function NewExamPage() {
                   <input
                     type="range"
                     min={10}
-                    max={60}
+                    max={sessionCap ?? 60}
                     step={5}
-                    value={questionCount}
+                    value={practiceCount}
                     onChange={(e) => setQuestionCount(Number(e.target.value))}
                     className="flex-1 accent-brand-500"
                   />
                   <span className="w-12 text-right font-semibold text-brand-600 dark:text-brand-400">
-                    {questionCount}
+                    {practiceCount}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500">~{questionCount * 2} minutes</p>
+                <p className="text-xs text-slate-500">
+                  ~{practiceCount * 2} minutes
+                  {sessionCap && ` · Free: up to ${sessionCap} a session. Premium: up to 60.`}
+                </p>
               </div>
               )}
             </div>
@@ -578,7 +590,7 @@ export default function NewExamPage() {
                       <button
                         key={s.id}
                         onClick={() => chooseSubject(s.id)}
-                        className="flex flex-col items-center gap-2 group focus:outline-none"
+                        className="flex flex-col items-center gap-2 pt-6 min-w-0 overflow-hidden group focus:outline-none"
                       >
                         <Folder
                           color={SUBJECT_COLORS[i % SUBJECT_COLORS.length]}
@@ -634,16 +646,19 @@ export default function NewExamPage() {
                   <input
                     type="range"
                     min={5}
-                    max={30}
+                    max={sessionCap ?? 30}
                     step={5}
-                    value={Math.min(questionCount, 30)}
+                    value={topicCount}
                     onChange={(e) => setQuestionCount(Number(e.target.value))}
                     className="flex-1 accent-brand-500"
                   />
                   <span className="w-12 text-right font-semibold text-brand-600 dark:text-brand-400">
-                    {Math.min(questionCount, 30)}
+                    {topicCount}
                   </span>
                 </div>
+                {sessionCap && (
+                  <p className="text-xs text-slate-500">Free: up to {sessionCap} a session. Premium: up to 30.</p>
+                )}
               </div>
               )}
             </div>

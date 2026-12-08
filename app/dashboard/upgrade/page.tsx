@@ -32,6 +32,8 @@ export default function UpgradePage() {
   const [email, setEmail] = useState<string>("");
   const [payment, setPayment] = useState<PaymentDetails | null>(null);
   const [freePerSubject, setFreePerSubject] = useState<number | null>(null);
+  // Post-UTME is switched off out of season: don't sell it then. Unknown = on.
+  const [postUtmeOpen, setPostUtmeOpen] = useState(true);
   const [loading, setLoading] = useState(true);
   // If we can't tell the plan, don't guess "Free": a Premium student would be
   // shown payment instructions.
@@ -44,8 +46,9 @@ export default function UpgradePage() {
       apiClient<{ email?: string | null }>("/api/users/me"),
       apiClient<PaymentDetails>("/api/settings/payment"),
       apiClient<{ freePerSubject?: number | null }>("/api/users/me/quota"),
+      apiClient<{ utme: boolean; postUtme: boolean }>("/api/settings/exam-availability"),
     ])
-      .then(([p, me, pay, quota]) => {
+      .then(([p, me, pay, quota, avail]) => {
         if (p.status !== "fulfilled") {
           setPlanError(true);
           return;
@@ -56,6 +59,7 @@ export default function UpgradePage() {
         if (me.status === "fulfilled") setEmail(me.value.email ?? "");
         if (pay.status === "fulfilled") setPayment(pay.value);
         if (quota.status === "fulfilled") setFreePerSubject(quota.value.freePerSubject ?? null);
+        if (avail.status === "fulfilled") setPostUtmeOpen(avail.value.postUtme);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -92,11 +96,13 @@ export default function UpgradePage() {
         <p className="text-slate-500 dark:text-slate-400">
           {plan === "PREMIUM"
             ? "Your account has Premium. Every question and every exam mode is open to you."
-            : "One payment unlocks every question, full timed mocks and Post-UTME papers."}
+            : postUtmeOpen
+            ? "One payment unlocks every question, full timed mocks and Post-UTME papers."
+            : "One payment unlocks every question and full timed mocks."}
         </p>
       </div>
 
-      <PlanCompare plan={plan} freePerSubject={freePerSubject} />
+      <PlanCompare plan={plan} freePerSubject={freePerSubject} postUtmeOpen={postUtmeOpen} />
 
       {plan === "PREMIUM" ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -129,7 +135,15 @@ export default function UpgradePage() {
 
 // ─── What each plan gets ─────────────────────────────────────────────────────
 
-function PlanCompare({ plan, freePerSubject }: { plan: Plan; freePerSubject: number | null }) {
+function PlanCompare({
+  plan,
+  freePerSubject,
+  postUtmeOpen,
+}: {
+  plan: Plan;
+  freePerSubject: number | null;
+  postUtmeOpen: boolean;
+}) {
   const rows: [string, string, string][] = [
     ["Past questions with answers", "Yes", "Yes"],
     ["Worked explanations", "Yes", "Yes"],
@@ -139,7 +153,7 @@ function PlanCompare({ plan, freePerSubject }: { plan: Plan; freePerSubject: num
       "Every question",
     ],
     ["Full timed UTME mocks", "No", "Yes"],
-    ["Post-UTME past papers", "No", "Yes"],
+    ["Post-UTME past papers", "No", postUtmeOpen ? "Yes" : "Coming soon"],
   ];
   return (
     <div className="glass-panel rounded-2xl p-5 overflow-x-auto">
@@ -161,7 +175,7 @@ function PlanCompare({ plan, freePerSubject }: { plan: Plan; freePerSubject: num
             <tr key={feature} className="border-t border-slate-200 dark:border-slate-800">
               <th scope="row" className="py-2.5 pr-4 text-left font-medium">{feature}</th>
               <td className={`py-2.5 pr-4 ${free === "No" ? "text-slate-400" : ""}`}>{free}</td>
-              <td className="py-2.5">{premium}</td>
+              <td className={`py-2.5 ${premium === "Coming soon" ? "text-slate-400" : ""}`}>{premium}</td>
             </tr>
           ))}
         </tbody>
