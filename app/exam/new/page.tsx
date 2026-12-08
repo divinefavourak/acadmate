@@ -7,15 +7,13 @@ import { apiClient, ApiError } from "@/lib/api/client";
 import Loader from "@/app/components/Loader";
 import Folder from "@/app/components/Folder";
 import { track } from "@/lib/track";
+import { NOT_PICKABLE_CODES } from "@/lib/utmeSubjects";
 
 const SUBJECT_COLORS = [
   "#4F46E5", "#7C3AED", "#2563EB", "#0891B2",
   "#059669", "#65A30D", "#D97706", "#DC2626",
 ];
 
-// Compulsory subjects auto-added to Post-UTME papers; only electives count
-// toward the combination requirement.
-const COMPULSORY_CODES = ["ENG", "MTH", "GEN"];
 
 interface Subject {
   id: string;
@@ -118,7 +116,10 @@ export default function NewExamPage() {
       const proseList = pResult.status === "fulfilled" ? (pResult.value.texts ?? []) : [];
       setSubjects(subjList);
       setProseTexts(proseList);
-      if (subjList.length > 0) setSelectedSubject(subjList[0].id);
+      // Start on Use of English (every candidate sits it), not whichever
+      // subject the API lists first.
+      const english = subjList.find((s) => s.code === "ENG");
+      if (subjList.length > 0) setSelectedSubject((english ?? subjList[0]).id);
       // Study and the public past-question pages hand off here with
       // ?mode=TOPIC&subjectId=…&topicId=… (Topic Drill) or ?mode=PRACTICE&subjectId=….
       const handoff = new URLSearchParams(window.location.search);
@@ -133,9 +134,9 @@ export default function NewExamPage() {
         setSelectedSubject(handoffSubject.id);
       }
       if (meResult.status === "fulfilled") {
-        // Count electives only — legacy combos may still include compulsory IDs.
+        // Count picked subjects only: legacy combos may still include English or GK.
         const compulsoryIds = new Set(
-          subjList.filter((s) => COMPULSORY_CODES.includes(s.code)).map((s) => s.id),
+          subjList.filter((s) => NOT_PICKABLE_CODES.includes(s.code)).map((s) => s.id),
         );
         const electiveCount = (meResult.value.studentProfile?.courseSubjectCombinations ?? [])
           .filter((c) => !compulsoryIds.has(c.subjectId)).length;

@@ -11,6 +11,7 @@ import AvatarPicker from "@/app/components/AvatarPicker";
 import { PushSettingPanel } from "@/app/components/PushNotifications";
 import { useUser } from "@/app/context/UserContext";
 import type { AvatarFullConfig } from "react-nice-avatar";
+import { NOT_PICKABLE_CODES, UTME_COMPULSORY_LABELS, UTME_PICKS } from "@/lib/utmeSubjects";
 
 interface UserProfile {
   id: string;
@@ -38,10 +39,10 @@ interface SubjectLite {
 const CURRENT_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: 6 }, (_, i) => CURRENT_YEAR + i);
 
-// English, Maths & General Knowledge are compulsory (auto-included for Mock &
-// Post-UTME papers); the student picks 2–3 electives beyond these.
-const COMPULSORY_CODES = ["ENG", "MTH", "GEN"];
-const COMPULSORY_LABELS = ["Use of English", "Mathematics", "General Knowledge"];
+/** Order-free key for comparing two sets of subject picks. */
+function picksKey(ids: string[]): string {
+  return [...ids].sort().join(",");
+}
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -65,6 +66,9 @@ export default function ProfilePage() {
     institution: "",
   });
   const [utmeSubjectIds, setUtmeSubjectIds] = useState<string[]>([]);
+  // The picks as loaded or last saved, so an untouched selection isn't re-sent
+  // (profiles from before the 3-pick rule may hold 2, which the API still takes).
+  const [savedPicksKey, setSavedPicksKey] = useState("");
   const [subjects, setSubjects] = useState<SubjectLite[]>([]);
 
   useEffect(() => {
@@ -78,7 +82,7 @@ export default function ProfilePage() {
         // Strip any compulsory subjects persisted by older profiles — the picker
         // only deals with electives now, so they'd otherwise fail backend validation.
         const compulsoryIds = new Set(
-          subjectList.filter((s) => COMPULSORY_CODES.includes(s.code)).map((s) => s.id),
+          subjectList.filter((s) => NOT_PICKABLE_CODES.includes(s.code)).map((s) => s.id),
         );
         if (uRes.status === "fulfilled") {
           const u = uRes.value;
@@ -90,10 +94,10 @@ export default function ProfilePage() {
             courseChoice: u.studentProfile?.courseChoice ?? "",
             institution: u.studentProfile?.institution ?? "",
           });
-          setUtmeSubjectIds(
-            (u.studentProfile?.courseSubjectCombinations.map((c) => c.subjectId) ?? [])
-              .filter((id) => !compulsoryIds.has(id)),
-          );
+          const picks = (u.studentProfile?.courseSubjectCombinations.map((c) => c.subjectId) ?? [])
+            .filter((id) => !compulsoryIds.has(id));
+          setUtmeSubjectIds(picks);
+          setSavedPicksKey(picksKey(picks));
         }
       })
       .finally(() => setLoading(false));
@@ -103,7 +107,7 @@ export default function ProfilePage() {
     setUtmeSubjectIds((prev) =>
       prev.includes(id)
         ? prev.filter((x) => x !== id)
-        : prev.length < 3
+        : prev.length < UTME_PICKS
         ? [...prev, id]
         : prev,
     );
@@ -126,10 +130,11 @@ export default function ProfilePage() {
     // fetch failure never clears or corrupts the saved combination.
     const subjectsLoaded = subjects.length > 0;
     const electives = subjectsLoaded
-      ? utmeSubjectIds.filter((id) => subjects.some((s) => s.id === id && !COMPULSORY_CODES.includes(s.code)))
+      ? utmeSubjectIds.filter((id) => subjects.some((s) => s.id === id && !NOT_PICKABLE_CODES.includes(s.code)))
       : [];
-    if (subjectsLoaded && electives.length > 0 && (electives.length < 2 || electives.length > 3)) {
-      setError("Pick 2 or 3 elective subjects, or clear the selection.");
+    const picksChanged = picksKey(electives) !== savedPicksKey;
+    if (subjectsLoaded && picksChanged && electives.length > 0 && electives.length !== UTME_PICKS) {
+      setError(`Pick ${UTME_PICKS} subjects besides English, or clear the selection.`);
       setSaving(false);
       return;
     }
@@ -143,10 +148,11 @@ export default function ProfilePage() {
           targetYear: form.targetYear ? Number(form.targetYear) : undefined,
           courseChoice: form.courseChoice || undefined,
           institution: form.institution || undefined,
-          ...(subjectsLoaded ? { utmeSubjectIds: electives } : {}),
+          ...(subjectsLoaded && picksChanged ? { utmeSubjectIds: electives } : {}),
         }),
       });
       setProfile(updated);
+      if (subjectsLoaded && picksChanged) setSavedPicksKey(picksKey(electives));
       refetchUser();
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
@@ -339,10 +345,10 @@ export default function ProfilePage() {
               )}
             </div>
             <p className="text-xs text-slate-500">
-              English, Mathematics &amp; General Knowledge are compulsory and included automatically — pick 2 or 3 electives beyond these.
+              Use of English is compulsory and included automatically. Pick the 3 other subjects you&apos;ll write in JAMB.
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {COMPULSORY_LABELS.map((label) => (
+              {UTME_COMPULSORY_LABELS.map((label) => (
                 <span key={label} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-brand-100 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300">
                   <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
                   {label}
@@ -351,10 +357,10 @@ export default function ProfilePage() {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {subjects
-                .filter((s) => !COMPULSORY_CODES.includes(s.code))
+                .filter((s) => !NOT_PICKABLE_CODES.includes(s.code))
                 .map((s) => {
                   const selected = utmeSubjectIds.includes(s.id);
-                  const disabled = !selected && utmeSubjectIds.length >= 3;
+                  const disabled = !selected && utmeSubjectIds.length >= UTME_PICKS;
                   return (
                     <button
                       key={s.id}
