@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { apiClient, ApiError } from "@/lib/api/client";
 import Loader from "@/app/components/Loader";
+import { SITE_URL } from "@/lib/seo";
 
 interface MockExam {
   id: string;
@@ -39,9 +40,8 @@ export default function MockExamOverviewPage() {
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [isActive, setIsActive] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
-  // Derived client-side to avoid an SSR/client hydration mismatch on the URLs.
-  const [origin, setOrigin] = useState("");
-  useEffect(() => { setOrigin(window.location.origin); }, []);
+  // Links admins share go to the public site, never to whichever host they're on.
+  const origin = SITE_URL;
 
   async function copyLink(key: string, url: string) {
     try {

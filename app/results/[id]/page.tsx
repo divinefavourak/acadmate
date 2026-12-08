@@ -271,6 +271,7 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
   const { id } = use(params);
   const searchParams = useSearchParams();
   const timedOut = searchParams.get("timeout") === "1";
+  const struckOut = searchParams.get("autosubmit") === "1";
 
   const [result, setResult] = useState<ResultDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -412,6 +413,11 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
       {timedOut && (
         <div className="px-5 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 text-sm font-medium">
           ⏱️ Your exam was auto-submitted because time ran out.
+        </div>
+      )}
+      {struckOut && (
+        <div className="px-5 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 text-sm font-medium">
+          Your exam was submitted automatically after 2 strikes (leaving the exam page or full screen).
         </div>
       )}
 

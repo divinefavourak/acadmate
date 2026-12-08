@@ -7,6 +7,7 @@ import { apiClient, ApiError } from "@/lib/api/client";
 import Loader from "@/app/components/Loader";
 import AvatarPicker from "@/app/components/AvatarPicker";
 import UserAvatar from "@/app/components/UserAvatar";
+import { genConfig } from "react-nice-avatar";
 import type { AvatarFullConfig } from "react-nice-avatar";
 import { clearReferral, readReferral } from "@/lib/referral";
 import { NOT_PICKABLE_CODES, UTME_COMPULSORY_LABELS, UTME_PICKS } from "@/lib/utmeSubjects";
@@ -80,8 +81,13 @@ export default function OnboardingPage() {
           setName(user.name ?? "");
           setAge(user.studentProfile?.age ? String(user.studentProfile.age) : "");
           setInstitution(user.studentProfile?.institution ?? "");
-          setAvatarConfig((user.studentProfile?.avatarConfig as AvatarFullConfig) ?? null);
-          setAvatarUrl(user.studentProfile?.avatarUrl ?? null);
+          const savedUrl = user.studentProfile?.avatarUrl ?? null;
+          // No avatar yet: start from a generated face, the same one the picker
+          // shows, so Finish saves what the student sees even if they never tap it.
+          setAvatarConfig(
+            (user.studentProfile?.avatarConfig as AvatarFullConfig) ?? (savedUrl ? null : genConfig()),
+          );
+          setAvatarUrl(savedUrl);
           setUtmeSubjectIds(
             (user.studentProfile?.courseSubjectCombinations.map((c) => c.subjectId) ?? [])
               .filter((id) => !compulsoryIds.has(id)),
@@ -348,7 +354,10 @@ export default function OnboardingPage() {
             <AvatarPicker
               initialConfig={avatarConfig as Record<string, unknown> | null}
               initialUrl={avatarUrl}
-              onSave={async ({ avatarConfig: cfg, avatarUrl: url }) => {
+              // Finish saves the face on screen; no separate Save step.
+              hideSave
+              onSave={async () => {}}
+              onChange={({ avatarConfig: cfg, avatarUrl: url }) => {
                 if (url) {
                   setAvatarUrl(url);
                   setAvatarConfig(null);

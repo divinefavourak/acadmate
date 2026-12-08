@@ -1,7 +1,7 @@
 import MathText from "@/app/components/MathText";
 import { questionPath, truncate, type PublicQuestion } from "@/lib/pastQuestions";
 import { ExplanationGate } from "./ExplanationGate";
-import { QuestionCard } from "./QuestionCard";
+import { OptionChoice, QuestionCard } from "./QuestionCard";
 
 const CHIP = "inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium";
 
@@ -46,7 +46,10 @@ export function QuestionStem({ question }: { question: PublicQuestion }) {
   );
 }
 
-/** Options A–D. The correct one turns green once the card's solution is open. */
+/**
+ * Options A–D. Tapping one checks it; the correct one turns green once the
+ * student has picked or opened the solution.
+ */
 export function OptionList({ question }: { question: PublicQuestion }) {
   return (
     <ol className="mt-4 space-y-2" aria-label="Options">
@@ -55,27 +58,29 @@ export function OptionList({ question }: { question: PublicQuestion }) {
         return (
           <li
             key={o.label}
-            className={`flex items-baseline gap-3 rounded-md border border-dashed border-black/15 dark:border-white/15 px-3 py-2.5 text-sm transition-colors ${
+            className={`overflow-hidden rounded-md border border-dashed border-black/15 dark:border-white/15 text-sm transition-colors ${
               correct
                 ? "group-data-[revealed=true]:border-solid group-data-[revealed=true]:border-emerald-500/70 group-data-[revealed=true]:bg-emerald-50 dark:group-data-[revealed=true]:bg-emerald-500/10"
                 : ""
             }`}
           >
-            <span
-              className={`w-4 shrink-0 font-semibold text-slate-500 dark:text-slate-400 ${
-                correct ? "group-data-[revealed=true]:text-emerald-700 dark:group-data-[revealed=true]:text-emerald-400" : ""
-              }`}
-            >
-              {o.label}.
-            </span>
-            <span className="min-w-0 flex-1 text-slate-800 dark:text-slate-200">
-              <MathText text={o.text} />
-            </span>
-            {correct && (
-              <span className="hidden shrink-0 self-center text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 group-data-[revealed=true]:inline">
-                Correct
+            <OptionChoice label={o.label} correct={correct}>
+              <span
+                className={`w-4 shrink-0 font-semibold text-slate-500 dark:text-slate-400 ${
+                  correct ? "group-data-[revealed=true]:text-emerald-700 dark:group-data-[revealed=true]:text-emerald-400" : ""
+                }`}
+              >
+                {o.label}.
               </span>
-            )}
+              <span className="min-w-0 flex-1 text-slate-800 dark:text-slate-200">
+                <MathText text={o.text} />
+              </span>
+              {correct && (
+                <span className="hidden shrink-0 self-center text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 group-data-[revealed=true]:inline">
+                  Correct
+                </span>
+              )}
+            </OptionChoice>
           </li>
         );
       })}

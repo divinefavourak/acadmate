@@ -86,7 +86,7 @@ export default async function YearPage({ params }: { params: Params }) {
         <p className="mt-3 text-slate-600 dark:text-slate-400 leading-relaxed">
           {total} {total === 1 ? "question" : "questions"} from the {year} paper
           {totalPages > 1 && <>, showing {questions[0]?.number}–{questions[questions.length - 1]?.number}</>}.
-          Try each one, then open the solution to check your answer. Sign in to see the worked explanations.
+          Tap an option to check your answer, or open the solution. Sign in to see the worked explanations.
         </p>
       </header>
 

@@ -10,9 +10,13 @@ type Props = {
   initialConfig?: Record<string, unknown> | null;
   initialUrl?: string | null;
   onSave: (data: { avatarConfig?: AvatarFullConfig; avatarUrl?: string }) => Promise<void>;
+  /** Called on every new face or upload, for pages that save it themselves. */
+  onChange?: (data: { avatarConfig?: AvatarFullConfig; avatarUrl?: string }) => void;
+  /** Hide the Save button when the page saves on its own (onboarding's Finish). */
+  hideSave?: boolean;
 };
 
-export default function AvatarPicker({ initialConfig, initialUrl, onSave }: Props) {
+export default function AvatarPicker({ initialConfig, initialUrl, onSave, onChange, hideSave = false }: Props) {
   const [config, setConfig] = useState<AvatarFullConfig>(
     initialConfig ? (initialConfig as AvatarFullConfig) : genConfig()
   );
@@ -22,9 +26,11 @@ export default function AvatarPicker({ initialConfig, initialUrl, onSave }: Prop
   const fileRef = useRef<HTMLInputElement>(null);
 
   const randomize = () => {
-    setConfig(genConfig());
+    const next = genConfig();
+    setConfig(next);
     setPreviewUrl(null);
     setMode("generated");
+    onChange?.({ avatarConfig: next });
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -34,6 +40,7 @@ export default function AvatarPicker({ initialConfig, initialUrl, onSave }: Prop
     reader.onload = () => {
       setPreviewUrl(reader.result as string);
       setMode("upload");
+      onChange?.({ avatarUrl: reader.result as string });
     };
     reader.readAsDataURL(file);
   };
@@ -118,13 +125,15 @@ export default function AvatarPicker({ initialConfig, initialUrl, onSave }: Prop
         </div>
       )}
 
-      <button
-        onClick={handleSave}
-        disabled={saving}
-        className="px-6 py-2 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white rounded-lg font-medium transition-colors"
-      >
-        {saving ? "Saving…" : "Save Avatar"}
-      </button>
+      {!hideSave && (
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="px-6 py-2 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white rounded-lg font-medium transition-colors"
+        >
+          {saving ? "Saving…" : "Save Avatar"}
+        </button>
+      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { renderScoreCard, shareScoreCard, whatsappShareLink, type ScoreCard } from "@/lib/shareScore";
 import { track } from "@/lib/track";
+import { SITE_URL } from "@/lib/seo";
 
 type CardInput = Omit<ScoreCard, "text"> & { text: (url: string) => string };
 
@@ -38,7 +39,7 @@ export default function ShareScoreButton({
   // Redraw only when what's on the card changes (the streak can arrive late).
   // The message is part of the identity: two cards can look the same (50%)
   // but need different text (5/10 vs 10/20).
-  const message = typeof window === "undefined" ? "" : card.text(window.location.origin);
+  const message = card.text(SITE_URL);
   const key = JSON.stringify([card.headline, card.label, card.detail ?? "", card.streak ?? 0, message]);
   const keyRef = useRef(key);
   useEffect(() => {
