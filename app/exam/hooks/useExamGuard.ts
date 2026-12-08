@@ -3,6 +3,9 @@
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 
 const MAX_STRIKES = 2;
+/** Leaving the page for less than this is forgiven (see the visibility effect). */
+export const AWAY_GRACE_SECONDS = 15;
+const AWAY_GRACE_MS = AWAY_GRACE_SECONDS * 1000;
 
 // Keyboard Lock API (Chrome and Edge on desktop). In fullscreen the browser
 // normally takes Esc for itself and leaves fullscreen before the page sees the
@@ -62,6 +65,8 @@ export function useExamGuard(
 
   const strikesRef = useRef(0);
   const dedupeRef = useRef(false);
+  // When the last strike was issued, so one absence never costs two strikes.
+  const lastStrikeAtRef = useRef(0);
   const doneRef = useRef(false);
   // Only penalise after the user has actually entered fullscreen at least once
   const fullscreenEverRef = useRef(false);
@@ -98,6 +103,7 @@ export function useExamGuard(
     // Dedupe: simultaneous fullscreenchange + visibilitychange counts as one event
     dedupeRef.current = true;
     setTimeout(() => { dedupeRef.current = false; }, 1500);
+    lastStrikeAtRef.current = Date.now();
 
     strikesRef.current += 1;
     const strike = strikesRef.current;
@@ -145,13 +151,66 @@ export function useExamGuard(
     };
   }, [enabled, issueStrike, requireFullscreen]);
 
-  // Track tab visibility
+  // Track tab visibility. On phones the page also goes hidden for things that
+  // aren't cheating: a notification pulled down, a glance at the clock, the
+  // screen dimming. So a short absence is forgiven and the strike is judged on
+  // return, from how long the page was away. Timers are frozen in hidden pages
+  // on phones, so the time is measured, not counted down.
   useEffect(() => {
     if (!enabled) return;
-    const onChange = () => { if (document.hidden) issueStrike("tab"); };
+    let hiddenAt: number | null = document.hidden ? Date.now() : null;
+    const onChange = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt === null) return;
+      const away = Date.now() - hiddenAt;
+      // A desktop browser leaves fullscreen as the tab is hidden, and that
+      // already cost a strike (fired just before or after hiding, hence the
+      // slack). The same absence must not cost a second one on return.
+      const struckThisAbsence = lastStrikeAtRef.current >= hiddenAt - 1500;
+      hiddenAt = null;
+      if (away >= AWAY_GRACE_MS && !struckThisAbsence) issueStrike("tab");
+    };
     document.addEventListener("visibilitychange", onChange);
     return () => document.removeEventListener("visibilitychange", onChange);
   }, [enabled, issueStrike]);
+
+  // Keep the screen on while the exam runs. Without it a phone locks after
+  // 30 s or so of reading, the page goes hidden, and the student is struck
+  // for reading slowly. The browser drops the lock whenever the page is
+  // hidden, so it is taken again on every return.
+  useEffect(() => {
+    if (!enabled) return;
+    // Every lock taken, in case two requests overlap across a hide and return.
+    const sentinels = new Set<WakeLockSentinel>();
+    let cancelled = false;
+    const acquire = async () => {
+      if (cancelled || document.hidden || !("wakeLock" in navigator)) return;
+      try {
+        const sentinel = await navigator.wakeLock.request("screen");
+        if (cancelled) {
+          void sentinel.release().catch(() => {});
+          return;
+        }
+        sentinels.add(sentinel);
+        sentinel.addEventListener("release", () => sentinels.delete(sentinel));
+      } catch {
+        // Refused (battery saver, unsupported, not a secure context): the
+        // grace period above still forgives short absences.
+      }
+    };
+    const onVisible = () => { if (!document.hidden) void acquire(); };
+    void acquire();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      for (const s of sentinels) void s.release().catch(() => {});
+      sentinels.clear();
+    };
+  }, [enabled]);
 
   const dismissWarning = useCallback(() => {
     setWarning(null);
