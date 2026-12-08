@@ -5,6 +5,8 @@ import { categoryLabel, type BlogCategory } from "@/app/blog/categories";
 import { HUB_PATH, aboutCount, capitalise, subjectPath, yearRange, type HubData } from "@/lib/pastQuestions";
 import { TryQuestion, type DemoQuestion } from "./TryQuestion";
 import { PaperFinder } from "./PaperFinder";
+import { WhatsAppIcon } from "@/app/components/WhatsAppIcon";
+import { WHATSAPP_UPDATES_GROUP_URL } from "@/lib/community";
 
 // Headline face for the landing page only. Chunky and a little quirky, close to
 // the weight of the logo's wordmark; body text stays in the site's Outfit.
@@ -229,6 +231,31 @@ export default function HomeLandingContent({
           </div>
         </section>
       )}
+
+      {/* ── WHATSAPP UPDATES GROUP: news straight to their phone ── */}
+      <section aria-labelledby="group-heading" className={`${WRAP} pt-16 md:pt-20`}>
+        <div className="flex flex-col gap-6 rounded-2xl bg-mint-50 p-6 ring-1 ring-mint-200 sm:flex-row sm:items-center sm:p-8 dark:bg-mint-950/40 dark:ring-mint-800">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-mint-600 text-white">
+            <WhatsAppIcon className="size-8" />
+          </span>
+          <div className="flex-1">
+            <h2 id="group-heading" className="font-display text-2xl font-bold tracking-tight md:text-3xl">
+              Get JAMB updates on WhatsApp
+            </h2>
+            <p className="mt-1.5 max-w-xl text-slate-600 dark:text-slate-400">
+              Registration dates, exam news and reminders, shared in our updates group.
+            </p>
+          </div>
+          <a
+            href={WHATSAPP_UPDATES_GROUP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 rounded-lg bg-mint-700 px-6 py-3.5 text-center font-bold text-white hover:bg-mint-800"
+          >
+            Join the group
+          </a>
+        </div>
+      </section>
 
       {/* ── PRICING: a comparison, so a table ── */}
       <section id="pricing" aria-labelledby="pricing-heading" className={`${WRAP} scroll-mt-24 pt-24 md:pt-32`}>
