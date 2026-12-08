@@ -10,7 +10,7 @@ import UserAvatar from "@/app/components/UserAvatar";
 import { genConfig } from "react-nice-avatar";
 import type { AvatarFullConfig } from "react-nice-avatar";
 import { clearReferral, readReferral } from "@/lib/referral";
-import { NOT_PICKABLE_CODES, UTME_COMPULSORY_LABELS, UTME_PICKS } from "@/lib/utmeSubjects";
+import { DEPARTMENTS, NOT_PICKABLE_CODES, UTME_COMPULSORY_LABELS, UTME_PICKS } from "@/lib/utmeSubjects";
 
 interface Subject {
   id: string;
@@ -53,6 +53,7 @@ export default function OnboardingPage() {
 
   // Step 2
   const [utmeSubjectIds, setUtmeSubjectIds] = useState<string[]>([]);
+  const [department, setDepartment] = useState<string | null>(null);
 
   // Step 3
   const [avatarConfig, setAvatarConfig] = useState<AvatarFullConfig | null>(null);
@@ -117,6 +118,12 @@ export default function OnboardingPage() {
         ? [...prev, id]
         : prev,
     );
+  }
+
+  /** Fills all three picks with a department's combination, when every subject exists. */
+  function pickCombo(codes: readonly string[]) {
+    const ids = codes.map((code) => otherSubjects.find((s) => s.code === code)?.id);
+    if (ids.every((id): id is string => !!id)) setUtmeSubjectIds(ids);
   }
 
   function validateStep1(): string | null {
@@ -293,6 +300,55 @@ export default function OnboardingPage() {
               ))}
             </div>
 
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
+              <p className="text-sm font-medium">Not sure? Start from your department</p>
+              <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Department">
+                {DEPARTMENTS.map((d) => (
+                  <button
+                    key={d.name}
+                    type="button"
+                    aria-pressed={department === d.name}
+                    onClick={() => setDepartment(department === d.name ? null : d.name)}
+                    className={`min-h-10 px-3.5 rounded-full border text-sm font-medium transition-colors ${
+                      department === d.name
+                        ? "border-brand-600 bg-brand-600 text-white"
+                        : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
+                    }`}
+                  >
+                    {d.name}
+                  </button>
+                ))}
+              </div>
+              {department && (
+                <div className="mt-3 space-y-2">
+                  {DEPARTMENTS.find((d) => d.name === department)?.combos
+                    .filter((c) => c.codes.every((code) => otherSubjects.some((s) => s.code === code)))
+                    .map((c) => {
+                      const names = c.codes.map((code) => otherSubjects.find((s) => s.code === code)?.name);
+                      const active = c.codes.every((code) => selectedElectives.some((id) => otherSubjects.find((s) => s.id === id)?.code === code));
+                      return (
+                        <button
+                          key={c.label}
+                          type="button"
+                          onClick={() => pickCombo(c.codes)}
+                          className={`w-full text-left px-3 py-2.5 rounded-xl border-2 transition-colors ${
+                            active
+                              ? "border-brand-500 bg-brand-50/50 dark:bg-brand-900/20"
+                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                          }`}
+                        >
+                          <span className="block text-sm font-semibold">{c.label}</span>
+                          <span className="block text-xs text-slate-500 dark:text-slate-400">English, {names.join(", ")}</span>
+                        </button>
+                      );
+                    })}
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Common choices, not rules: check your course&apos;s requirements in the JAMB brochure. You can change any subject below.
+                  </p>
+                </div>
+              )}
+            </div>
+
             <div>
               <div className="flex items-center justify-between mb-3">
                 <span className="text-sm font-medium">
@@ -417,6 +473,12 @@ export default function OnboardingPage() {
           )}
         </div>
       </div>
+
+      <p className="text-center text-xs text-slate-400">
+        By continuing you agree to our{" "}
+        <Link href="/terms" className="underline hover:text-slate-600 dark:hover:text-slate-300">Terms</Link> and{" "}
+        <Link href="/privacy" className="underline hover:text-slate-600 dark:hover:text-slate-300">Privacy Policy</Link>.
+      </p>
 
       <p className="text-center text-xs text-slate-400">
         Wrong account?{" "}
