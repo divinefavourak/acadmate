@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { google } from 'googleapis';
 import { welcomeEmail, reminderEmail, type BlogTeaser, type ReminderVariant } from './email-templates';
+import { bannerText, blockBanner } from './deploy-art';
 
 type BlogPostForEmail = {
   slug: string;
@@ -187,6 +188,49 @@ export class MailService implements OnModuleInit {
   /** Whether emails can be sent at all (Gmail API configured). */
   get isReady(): boolean {
     return this.ready;
+  }
+
+  /**
+   * Tells an admin that a deploy went live (see src/scripts/notify-deploy.ts).
+   * Throws on failure; the script reports it without failing the deploy.
+   */
+  async sendDeployNotice(
+    to: string,
+    deploy: { target: string; sha: string | null; runUrl: string | null; at: Date },
+  ) {
+    if (!this.ready) throw new Error('Gmail API is not configured');
+    const when = deploy.at.toLocaleString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' });
+    // A terminal-style card: block-letter banner, then [ OK ] status lines.
+    // Real ANSI colour codes don't survive email, so colour comes from spans.
+    const banner = blockBanner(bannerText(deploy.target)).map(escapeHtml).join('\n');
+    const ok = '<span style="color:#4ade80">[ OK ]</span>';
+    const dim = (t: string) => `<span style="color:#64748b">${t}</span>`;
+    const status = [
+      `${dim('$')} acadmate deploy --target ${escapeHtml(deploy.target.toLowerCase())}`,
+      '',
+      `${ok} build       passed`,
+      `${ok} ${/^api$/i.test(deploy.target) ? 'container   healthy' : 'worker      uploaded'}`,
+      `${ok} live        ${escapeHtml(when)} ${dim('Lagos')}`,
+      ...(deploy.sha ? [`${dim('       commit')}      ${escapeHtml(deploy.sha)}`] : []),
+    ].join('\n');
+    const pre = 'font-family:Menlo,Consolas,\'Courier New\',monospace;white-space:pre;margin:0;overflow-x:auto';
+    await this.sendMail(
+      to,
+      `Deployed: ${deploy.target}${deploy.sha ? ` (${deploy.sha})` : ''}`,
+      `
+        <div style="font-family:sans-serif;max-width:520px;margin:0 auto">
+          <div style="background:#0b1220;border-radius:12px;padding:20px 18px;color:#e2e8f0">
+            <pre style="${pre};font-size:9px;line-height:1.05;color:#38bdf8">${banner}</pre>
+            <pre style="${pre};font-size:12px;line-height:1.6;margin-top:16px">${status}</pre>
+          </div>
+          <p style="margin:16px 0 0">${escapeHtml(deploy.target)} is live with the latest changes from master.</p>
+          ${deploy.runUrl ? `<p><a href="${escapeHtml(deploy.runUrl)}" style="color:#0874d4">View the deploy run</a></p>` : ''}
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0"/>
+          <p style="color:#94a3b8;font-size:12px">Sent to every Acadmate admin after each deploy.</p>
+        </div>
+      `,
+    );
+    this.logger.log(`Deploy notice sent to ${maskEmail(to)}`);
   }
 
   /** Sent once, right after sign-up. Throws on failure; callers decide whether that matters. */
