@@ -16,6 +16,18 @@ const UTME_ENGLISH_QUESTIONS = 30;
 const UTME_PROSE_QUESTIONS = 10;
 const UTME_SUBJECT_QUESTIONS = 40;
 const UTME_DURATION_MINUTES = 120;
+
+/**
+ * Practice and Topic run at the Mock's pace: 120 minutes for its 160
+ * questions, 45 seconds each (Post-UTME uses the same). The clock follows
+ * the questions actually drawn, which can be fewer than asked for.
+ */
+const SECONDS_PER_QUESTION =
+  (UTME_DURATION_MINUTES * 60) /
+  (UTME_ENGLISH_QUESTIONS + UTME_PROSE_QUESTIONS + 3 * UTME_SUBJECT_QUESTIONS);
+export function pacedMinutes(questionCount: number): number {
+  return Math.max(5, Math.ceil((questionCount * SECONDS_PER_QUESTION) / 60));
+}
 const ENGLISH_CODE = 'ENG';
 
 // Post-UTME composition: English + Math + General Knowledge + 2–3 elective UTME subjects.
@@ -347,7 +359,7 @@ export class ExamFactoryService {
       );
     }
 
-    return { questionIds, durationMinutes: input.questionCount * 2 };
+    return { questionIds, durationMinutes: pacedMinutes(questionIds.length) };
   }
 
   private async buildTopic(input: TopicExamInput, db: Db): Promise<ExamFactoryResult> {
@@ -381,7 +393,7 @@ export class ExamFactoryService {
       );
     }
 
-    return { questionIds, durationMinutes: input.questionCount * 2 };
+    return { questionIds, durationMinutes: pacedMinutes(questionIds.length) };
   }
 
   private async buildPostUtme(

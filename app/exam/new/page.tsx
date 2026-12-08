@@ -64,6 +64,9 @@ type Paywall = { kind: "premium" | "quota" } | null;
 /** Mirrors LEGACY_FREE_SESSION_CAP in acadmate-api/src/modules/quota/quota.service.ts. */
 const FREE_SESSION_CAP = 20;
 
+/** Mirrors pacedMinutes in acadmate-api/src/modules/exams/exam-factory.service.ts: 45 s a question. */
+const pacedMinutes = (n: number) => Math.max(5, Math.ceil(n * 0.75));
+
 // A paywall the server answered with, tied to the request that got it, so
 // switching subject while a start is pending can't move it onto another one.
 type ServerPaywall = { kind: "premium" | "quota"; mode: Mode; subjectId: string } | null;
@@ -569,7 +572,7 @@ export default function NewExamPage() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-500">
-                  ~{practiceCount * 2} minutes
+                  {pacedMinutes(practiceCount)} minutes
                   {sessionCap && ` · Free: up to ${sessionCap} a session. Premium: up to 60.`}
                 </p>
               </div>
@@ -656,9 +659,10 @@ export default function NewExamPage() {
                     {topicCount}
                   </span>
                 </div>
-                {sessionCap && (
-                  <p className="text-xs text-slate-500">Free: up to {sessionCap} a session. Premium: up to 30.</p>
-                )}
+                <p className="text-xs text-slate-500">
+                  {pacedMinutes(topicCount)} minutes
+                  {sessionCap && ` · Free: up to ${sessionCap} a session. Premium: up to 30.`}
+                </p>
               </div>
               )}
             </div>

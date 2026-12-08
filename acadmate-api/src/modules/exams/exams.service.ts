@@ -12,6 +12,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ExamFactoryService,
+  pacedMinutes,
   ExamFactoryError,
   ExamFactoryInput,
   PostUtmeExamInput,
@@ -495,7 +496,7 @@ export class ExamsService {
         topicId: result.examSession.topicId,
         school: result.examSession.school,
         totalQuestions: questionIds.length,
-        durationMinutes: Math.max(5, Math.ceil(questionIds.length * 1.5)),
+        durationMinutes: pacedMinutes(questionIds.length),
         questions: { create: questionIds.map((questionId, position) => ({ questionId, position })) },
       },
       select: { id: true, mode: true, totalQuestions: true, durationMinutes: true, expiresAt: true, startedAt: true },
