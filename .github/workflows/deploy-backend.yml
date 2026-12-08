@@ -160,3 +160,27 @@ jobs:
             exit 1
           fi
           echo "Deploy verified: __DEPLOY_OK__ received."
+
+      # Email every admin that the API is live (acadmate-api/src/scripts/notify-deploy.ts).
+      # Runs inside the new container, which has the Gmail sender and the database,
+      # and waits for its /health first. Never fails the deploy: a missing email
+      # shows as a warning on the run.
+      - name: Email admins
+        continue-on-error: true
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          out="$(ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            "$SSH_USER@$SSH_HOST" \
+            "cd $DEPLOY_PATH && docker compose -f docker-compose.prod.yml exec -T api \
+              node dist/scripts/notify-deploy.js --target API --sha $SHA --run $RUN_URL --wait-health \
+              && echo __NOTIFY_OK__" 2>&1)" || true
+          printf '%s\n' "$out"
+          if ! printf '%s\n' "$out" | grep -q '__NOTIFY_OK__'; then
+            echo "::warning::The deploy succeeded, but the admin email was not sent (see output above)."
+            exit 1
+          fi
