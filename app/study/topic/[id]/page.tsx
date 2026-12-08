@@ -6,13 +6,25 @@ import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import { markdownComponents } from "@/app/components/markdownComponents";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import Loader from "@/app/components/Loader";
 import { apiClient } from "@/lib/api/client";
 import { PremiumBadge } from "../../components/StudyBits";
 import type { TopicNotes } from "../../types";
+import { aboutCount } from "@/lib/pastQuestions";
+import { studyMarkdownComponents } from "../../components/ZoomableImage";
+
+/** Minutes to read a section at about 200 words a minute, never under 1. */
+function readMinutes(body: string | null): number {
+  if (!body) return 1;
+  return Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 200));
+}
+
+/** "over 40" past questions; a small count is shown as it is. */
+function questionCount(n: number): string {
+  return n < 10 ? String(n) : aboutCount(n);
+}
 
 const BackIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
@@ -141,8 +153,27 @@ export default function StudyTopicPage({ params }: { params: Promise<{ id: strin
               </button>
             ))}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Section {index + 1} of {notes.length}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Section {index + 1} of {notes.length}
+            {!noteLocked && <> · {readMinutes(note.body)} min read</>}
+          </p>
         </nav>
+
+        {data.inExam && data.inExam.questions > 0 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-brand-500/20 bg-brand-50/60 dark:bg-brand-900/15 px-4 py-3 text-sm">
+            <span className="font-semibold text-brand-700 dark:text-brand-300">In the exam</span>
+            <span className="text-slate-700 dark:text-slate-300">
+              {questionCount(data.inExam.questions)} JAMB past question{data.inExam.questions === 1 ? "" : "s"} on this topic
+              {data.inExam.since ? ` since ${data.inExam.since}` : ""}.
+            </span>
+            <Link
+              href={`/exam/new?mode=TOPIC&subjectId=${topic.subject.id}&topicId=${topic.id}`}
+              className="font-semibold text-brand-600 dark:text-brand-400 hover:underline sm:ml-auto"
+            >
+              Practise them
+            </Link>
+          </div>
+        )}
       </header>
 
       <article className="glass-panel rounded-3xl p-6 md:p-10">
@@ -156,15 +187,16 @@ export default function StudyTopicPage({ params }: { params: Promise<{ id: strin
             </Link>
           </div>
         ) : (
-          <div className="prose dark:prose-invert max-w-none prose-headings:font-bold prose-a:text-brand-600 dark:prose-a:text-brand-400 prose-img:rounded-xl prose-code:before:content-none prose-code:after:content-none">
-            <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={markdownComponents}>
+          <div className="prose dark:prose-invert max-w-none prose-headings:font-bold prose-a:text-brand-600 dark:prose-a:text-brand-400 prose-img:rounded-xl prose-code:before:content-none prose-code:after:content-none prose-blockquote:not-italic prose-blockquote:font-normal prose-blockquote:rounded-r-xl prose-blockquote:border-l-4 prose-blockquote:border-amber-400 prose-blockquote:bg-amber-50 dark:prose-blockquote:bg-amber-400/10 prose-blockquote:py-1 prose-blockquote:pr-4 prose-blockquote:text-slate-800 dark:prose-blockquote:text-slate-100">
+            <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={studyMarkdownComponents}>
               {note.body}
             </ReactMarkdown>
           </div>
         )}
       </article>
 
-      <div className="flex items-center justify-between gap-3 pb-8">
+      {/* Stays in reach on phones while reading a long section. */}
+      <div className="sticky bottom-0 z-10 -mx-4 px-4 py-3 sm:static sm:mx-0 sm:px-0 sm:py-0 flex items-center justify-between gap-3 border-t border-black/5 dark:border-white/10 sm:border-0 bg-slate-50/90 dark:bg-navy-950/90 sm:bg-transparent backdrop-blur sm:backdrop-blur-none pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-8">
         <button
           onClick={() => goTo(index - 1)}
           disabled={index === 0}

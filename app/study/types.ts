@@ -43,6 +43,8 @@ export interface TopicNotes {
     subject: { id: string; name: string };
   };
   locked: boolean;
+  /** JAMB past questions on this topic, and the earliest year one appeared. */
+  inExam?: { questions: number; since: number | null };
   /** `body` is null for sections a locked topic does not preview. */
   notes: { id: string; title: string; body: string | null; read: boolean }[];
 }
