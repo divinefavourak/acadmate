@@ -369,9 +369,19 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
   }
 
   const subjectEntries = Object.values(result.subjectBreakdown as SubjectBreakdown);
-  const topicEntries = Object.values(result.topicBreakdown as TopicBreakdown)
+  const allTopics = Object.values(result.topicBreakdown as TopicBreakdown);
+  // Only topics under half right need work (the same line the Analytics
+  // weak-topic report draws), weakest first.
+  const topicEntries = allTopics
+    .filter((t) => t.total > 0 && t.correct / t.total < 0.5)
     .sort((a, b) => (a.correct / a.total) - (b.correct / b.total))
     .slice(0, 5);
+  // Results saved before skipped questions were counted hold answered-only
+  // totals: their subject totals add up to the answered count, not the whole
+  // paper. A weak topic there is still weak (skips can only lower a score),
+  // but "no weak topics" can't be claimed, as skipped ones may be missing.
+  const subjectTotal = subjectEntries.reduce((n, s) => n + s.total, 0);
+  const skipsUncounted = result.unanswered > 0 && subjectTotal <= result.correct + result.incorrect;
 
   const answers = result.examSession.userAnswers;
   const filteredAnswers = answers.filter((qa) => {
@@ -530,7 +540,13 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
         <div className="glass-panel p-6 rounded-2xl space-y-5">
           <h2 className="text-xl font-bold">Topics to Improve</h2>
           {topicEntries.length === 0 ? (
-            <p className="text-slate-500 text-sm">No topic data available.</p>
+            <p className="text-slate-500 text-sm">
+              {allTopics.length === 0
+                ? "No topic data available."
+                : skipsUncounted
+                ? "No weak topics among the questions you answered. Skipped questions aren't counted by topic for this older result."
+                : "No weak topics this time: you got at least half right in every topic."}
+            </p>
           ) : (
             topicEntries.map((t) => {
               const pct = t.total > 0 ? Math.round((t.correct / t.total) * 100) : 0;

@@ -519,12 +519,16 @@ export class ExamsService {
     const isTimedOut =
       examSession.expiresAt && new Date() > examSession.expiresAt;
 
-    const [answers, userFlags] = await Promise.all([
+    const [answers, sessionQuestions, userFlags] = await Promise.all([
       this.prisma.userAnswer.findMany({
+        where: { examSessionId: sessionId },
+        select: { questionId: true, isCorrect: true },
+      }),
+      // Every question the session asked: the breakdowns count skipped ones too.
+      this.prisma.examSessionQuestion.findMany({
         where: { examSessionId: sessionId },
         select: {
           questionId: true,
-          isCorrect: true,
           question: {
             select: {
               subjectId: true,
@@ -556,18 +560,13 @@ export class ExamsService {
       0,
     );
 
-    const { correct, incorrect, unanswered, score, subjectBreakdown, topicBreakdown } =
-      this.scoring.computeScore(scorableAnswers, effectiveTotal);
+    const scorableQuestions = sessionQuestions.filter(
+      (q) => !flaggedIds.has(q.questionId),
+    );
 
-    // Per-paper-year tallies feed the past-paper leaderboards.
-    const yearTally = new Map<number, { correct: number; total: number }>();
-    for (const a of scorableAnswers) {
-      if (a.question.year == null) continue;
-      const tally = yearTally.get(a.question.year) ?? { correct: 0, total: 0 };
-      tally.total++;
-      if (a.isCorrect) tally.correct++;
-      yearTally.set(a.question.year, tally);
-    }
+    // The year breakdown feeds the past-paper leaderboards.
+    const { correct, incorrect, unanswered, score, subjectBreakdown, topicBreakdown, yearBreakdown } =
+      this.scoring.computeScore(scorableAnswers, effectiveTotal, scorableQuestions);
 
     // Interactive transaction: resultId needed for child rows
     const result = await this.prisma.$transaction(async (tx) => {
@@ -614,14 +613,14 @@ export class ExamsService {
               total: t.total,
             })),
           }),
-        yearTally.size > 0 &&
+        yearBreakdown.length > 0 &&
           tx.resultYearBreakdown.createMany({
-            data: [...yearTally].map(([year, t]) => ({
+            data: yearBreakdown.map((y) => ({
               resultId: newResult.id,
               userId,
-              year,
-              correct: t.correct,
-              total: t.total,
+              year: y.year,
+              correct: y.correct,
+              total: y.total,
             })),
           }),
       ]);
