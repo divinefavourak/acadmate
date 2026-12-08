@@ -3,6 +3,8 @@ import Link from "next/link";
 import { buildMetadata, jsonLdHtml } from "@/lib/seo";
 import {
   HUB_PATH,
+  aboutCount,
+  capitalise,
   getHub,
   subjectPath,
   yearPath,
@@ -22,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "JAMB Past Questions and Answers, Free with Explanations",
     description:
       `Free JAMB past questions with answers: ` +
-      `${hub.total.toLocaleString("en-NG")} questions in ${hub.subjects.length} subjects` +
+      `${aboutCount(hub.total)} questions in ${hub.subjects.length} subjects` +
       `${allYears.length ? `, from ${yearRange(allYears)}` : ""}. Sign in free for worked explanations.`,
     path: HUB_PATH,
   });
@@ -45,7 +47,7 @@ export default async function PastQuestionsHub() {
           JAMB past questions and answers
         </h1>
         <p className="mt-4 text-lg text-slate-600 dark:text-slate-400 leading-relaxed">
-          {`${hub.total.toLocaleString("en-NG")} real JAMB questions from past papers, each with the ` +
+          {`${capitalise(aboutCount(hub.total))} real JAMB questions from past papers, each with the ` +
             "correct answer. Pick a subject and a year to start; you don't need an account to read them. " +
             "Sign in free to see the worked explanations."}
         </p>
@@ -66,7 +68,7 @@ export default async function PastQuestionsHub() {
                 </Link>
               </h2>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                {s.total.toLocaleString("en-NG")} questions · {s.years.length}{" "}
+                {capitalise(aboutCount(s.total))} questions · {s.years.length}{" "}
                 {s.years.length === 1 ? "paper" : "papers"} · {yearRange(s.years)}
               </p>
               <ul className="mt-4 flex flex-wrap gap-2" aria-label={`${s.name} papers by year`}>

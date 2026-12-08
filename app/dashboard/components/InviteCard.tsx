@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiClient } from "@/lib/api/client";
 import { track } from "@/lib/track";
+import { SITE_URL } from "@/lib/seo";
 
 // GET /api/users/me/referral
 interface Referral {
@@ -49,7 +50,7 @@ export default function InviteCard({ premium, showContest = true }: { premium: b
   if (failed) return null;
   if (!ref) return <div className="glass-panel rounded-2xl h-32 animate-pulse" aria-hidden="true" />;
 
-  const link = `${window.location.origin}${ref.path}`;
+  const link = `${SITE_URL}${ref.path}`;
   const message = premium
     ? `I'm preparing for JAMB on Acadmate: real past questions and CBT practice. Join me: ${link}`
     : `I'm preparing for JAMB on Acadmate: real past questions, a daily challenge and CBT practice. Join with my link and help me unlock more questions: ${link}`;

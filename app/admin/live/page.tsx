@@ -5,6 +5,7 @@ import Link from "next/link";
 import Loader from "@/app/components/Loader";
 import ConfirmModal from "@/app/components/ConfirmModal";
 import { apiClient, ApiError } from "@/lib/api/client";
+import { SITE_URL } from "@/lib/seo";
 
 type LiveStatus = "SCHEDULED" | "ACTIVE" | "ENDED";
 type ExamMode = "MOCK" | "PRACTICE" | "TOPIC" | "POST_UTME";
@@ -157,7 +158,7 @@ export default function AdminLivePage() {
   }
 
   function copyJoinLink(code: string) {
-    const url = `${window.location.origin}/live/${code}`;
+    const url = `${SITE_URL}/live/${code}`;
     navigator.clipboard
       .writeText(url)
       .then(() => {

@@ -2,16 +2,23 @@
 
 import { createContext, useContext, useId, useState } from "react";
 import Link from "next/link";
+import { SITE_URL } from "@/lib/seo";
 
 /** Whether the enclosing card's solution is open, for content that loads on demand. */
 const SolutionOpenContext = createContext(false);
 export const useSolutionOpen = () => useContext(SolutionOpenContext);
 
+/** The option the student tapped on this card, if any. */
+const PickContext = createContext<{ picked: string | null; pick: (label: string) => void }>({
+  picked: null,
+  pick: () => {},
+});
+
 /**
  * Card shell for one past question. The only client-side state is whether
- * the solution is open. It sets data-revealed on the card, and the
- * server-rendered options use group-data-[revealed=true]: to mark the
- * correct one. The solution is always in the HTML (just `hidden`), so search
+ * the solution is open and which option was tapped. Either sets
+ * data-revealed on the card, and the server-rendered options use
+ * group-data-[revealed=true]: to mark the correct one. The solution is always in the HTML (just `hidden`), so search
  * engines index it while students get to try first.
  */
 export function QuestionCard({
@@ -35,19 +42,22 @@ export function QuestionCard({
   id?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const [picked, setPicked] = useState<string | null>(null);
   const panelId = useId();
 
   return (
     <article
       id={id}
-      data-revealed={open}
+      data-revealed={open || picked !== null}
       className="group scroll-mt-24 overflow-hidden rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-slate-900 shadow-sm"
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-black/5 dark:border-white/10 px-4 py-2.5">
         {chips}
       </div>
 
-      <div className="px-4 pt-4">{body}</div>
+      <PickContext.Provider value={{ picked, pick: (label) => setPicked((p) => p ?? label) }}>
+        <div className="px-4 pt-4">{body}</div>
+      </PickContext.Provider>
 
       <div className="flex items-center justify-between gap-3 px-4 py-4">
         <button
@@ -83,11 +93,48 @@ export function QuestionCard({
   );
 }
 
+/**
+ * One tappable option. Its content is rendered on the server and passed in,
+ * so search engines still read every option. The first tap is the student's
+ * answer: the card then shows the right one (green) and, if they missed,
+ * their pick in red.
+ */
+export function OptionChoice({
+  label,
+  correct,
+  children,
+}: {
+  label: string;
+  correct: boolean;
+  children: React.ReactNode;
+}) {
+  const { picked, pick } = useContext(PickContext);
+  const missed = picked === label && !correct;
+  return (
+    <button
+      type="button"
+      onClick={() => pick(label)}
+      disabled={picked !== null}
+      aria-pressed={picked === label}
+      className={`flex w-full items-baseline gap-3 px-3 py-2.5 text-left disabled:cursor-default ${
+        picked === null ? "hover:bg-black/[0.03] dark:hover:bg-white/[0.04]" : ""
+      } ${missed ? "bg-red-50 dark:bg-red-500/10" : ""}`}
+    >
+      {children}
+      {missed && (
+        <span className="shrink-0 self-center text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-400">
+          Your pick
+        </span>
+      )}
+    </button>
+  );
+}
+
 function ShareButton({ path, title }: { path: string; title: string }) {
   const [copied, setCopied] = useState(false);
 
   async function share() {
-    const url = new URL(path, window.location.origin).toString();
+    const url = new URL(path, SITE_URL).toString();
     if (navigator.share) {
       try {
         await navigator.share({ title, url });

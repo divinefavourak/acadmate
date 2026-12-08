@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiClient, ApiError } from "@/lib/api/client";
 import Loader from "@/app/components/Loader";
 import { categoryLabel, type BlogCategory } from "@/app/blog/categories";
+import { SITE_URL } from "@/lib/seo";
 
 // Shared button styles for action rows. Keep these consistent across actions
 // so the row reads as one toolbar rather than a pile of misc links.
@@ -19,7 +20,7 @@ function SharePostButton({ slug, title }: { slug: string; title: string }) {
   const [copied, setCopied] = useState(false);
 
   async function handleShare() {
-    const url = `${window.location.origin}/blog/${slug}`;
+    const url = `${SITE_URL}/blog/${slug}`;
     if (navigator.share) {
       try { await navigator.share({ title, url }); } catch { /* cancelled */ }
       return;

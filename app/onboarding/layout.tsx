@@ -10,7 +10,7 @@ export default function OnboardingLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="relative min-h-screen bg-slate-50 dark:bg-navy-950">
+    <div className="relative min-h-screen overflow-hidden bg-slate-50 dark:bg-navy-950">
       <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-blue-500 rounded-full mix-blend-multiply filter blur-[150px] opacity-10 pointer-events-none" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[50%] bg-mint-500 rounded-full mix-blend-multiply filter blur-[150px] opacity-10 pointer-events-none" />
 
