@@ -57,6 +57,22 @@ const ROUTE_POLICY = {
 
   // Requires ADMIN role. STUDENT role gets 403; anonymous gets redirected to /login.
   admin: ["/admin", "/api/admin"],
+
+  // Signed-in areas. Anonymous visitors go to /login. A path on neither list
+  // isn't a page at all, so it gets the 404 page instead of a login wall.
+  // Add new signed-in sections here (every app/ folder outside `public`).
+  private: [
+    "/admin",
+    "/analytics",
+    "/api",
+    "/dashboard",
+    "/exam",
+    "/my-flags",
+    "/onboarding",
+    "/prose",
+    "/results",
+    "/study",
+  ],
 } as const;
 
 function getSecret(): Uint8Array {
@@ -121,6 +137,9 @@ async function gate(req: NextRequest): Promise<NextResponse> {
     }
     return NextResponse.next();
   }
+
+  // ── Unknown path: let Next render the 404 page ────────────────────────
+  if (!isUnderRoute(pathname, ROUTE_POLICY.private)) return NextResponse.next();
 
   // ── Protected route: require a valid JWT ──────────────────────────────
   // The callback keeps the query string, so a handoff like

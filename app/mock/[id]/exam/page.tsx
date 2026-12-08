@@ -137,7 +137,10 @@ export default function MockExamPage() {
   }, [session, submitSession]);
 
   const { strikes, warning, isFullscreen, dismissWarning, requestFullscreen, exitFullscreen } =
-    useExamGuard(session !== null, handleGuardAutoSubmit, { requireFullscreen });
+    useExamGuard(session !== null, handleGuardAutoSubmit, {
+      requireFullscreen,
+      storageKey: session ? `acadmate:strikes:mock:${session.sessionId}` : undefined,
+    });
   useEffect(() => { exitFullscreenRef.current = exitFullscreen; }, [exitFullscreen]);
 
   // Disable copy, cut, and right-click while the exam is open

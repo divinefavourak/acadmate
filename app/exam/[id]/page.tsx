@@ -215,7 +215,10 @@ export default function ExamPage({ params }: { params: Promise<{ id: string }> }
   // force rotation, which gave false strikes. Tab and app switching still counts.
   const touch = useCoarsePointer();
   const { strikes, warning, isFullscreen, dismissWarning, requestFullscreen, exitFullscreen } =
-    useExamGuard(session !== null && examStarted, handleAutoSubmit, { requireFullscreen: !touch });
+    useExamGuard(session !== null && examStarted, handleAutoSubmit, {
+      requireFullscreen: !touch,
+      storageKey: `acadmate:strikes:exam:${id}`,
+    });
 
   // Keyboard shortcuts, as in the JAMB CBT: A–E answer, N next, P previous.
   // Plus M to mark for review and S to open the submit dialog. Arrow keys are

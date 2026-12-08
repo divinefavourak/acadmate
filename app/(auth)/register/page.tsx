@@ -67,7 +67,7 @@ export default function RegisterPage() {
     >
       <div className="text-center mb-8">
         <h1 className="text-2xl font-bold mb-2">Create an Account</h1>
-        <p className="text-slate-500 dark:text-slate-400 text-sm">Start your premium UTME practice today.</p>
+        <p className="text-slate-500 dark:text-slate-400 text-sm">Free past questions, CBT practice and study help, all in one place.</p>
       </div>
 
       {invited && (
