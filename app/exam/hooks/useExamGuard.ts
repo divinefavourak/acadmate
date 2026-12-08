@@ -44,6 +44,17 @@ function subscribeFullscreen(onChange: () => void) {
 
 export type ViolationType = "tab" | "fullscreen";
 
+/** Strikes already given in this session, from an earlier load of the page. */
+function readStrikes(storageKey: string | undefined): number {
+  if (!storageKey || typeof window === "undefined") return 0;
+  try {
+    const n = Number(localStorage.getItem(storageKey));
+    return Number.isInteger(n) && n > 0 ? Math.min(n, MAX_STRIKES) : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export interface StrikeWarning {
   type: ViolationType;
   strike: number;
@@ -53,13 +64,29 @@ export interface StrikeWarning {
 export function useExamGuard(
   enabled: boolean,
   onAutoSubmit: () => void,
-  options?: { requireFullscreen?: boolean },
+  options?: {
+    requireFullscreen?: boolean;
+    /**
+     * Where this session's strike count is kept (localStorage), so reloading
+     * the page or reopening it in a new tab doesn't reset strikes to 0.
+     */
+    storageKey?: string;
+  },
 ) {
   // Fullscreen enforcement is unreliable on mobile (the API drops fullscreen on
   // scroll/keyboard and can force rotation), so callers disable it on touch
   // devices and rely on tab-switch detection alone. Defaults to true for desktop.
   const requireFullscreen = options?.requireFullscreen ?? true;
-  const [strikes, setStrikes] = useState(0);
+  const storageKey = options?.storageKey;
+  // Strikes so far, for the session named by storageKey. The key can arrive
+  // after the first render (the mock page learns its session id from the
+  // API), so a new key re-reads its stored count during render.
+  const [strikeState, setStrikeState] = useState(() => ({ key: storageKey, count: readStrikes(storageKey) }));
+  let strikes = strikeState.count;
+  if (strikeState.key !== storageKey) {
+    strikes = readStrikes(storageKey);
+    setStrikeState({ key: storageKey, count: strikes });
+  }
   const [warning, setWarning] = useState<StrikeWarning | null>(null);
   const isFullscreen = useSyncExternalStore(subscribeFullscreen, inFullscreen, () => false);
 
@@ -105,18 +132,26 @@ export function useExamGuard(
     setTimeout(() => { dedupeRef.current = false; }, 1500);
     lastStrikeAtRef.current = Date.now();
 
-    strikesRef.current += 1;
-    const strike = strikesRef.current;
+    // The ref covers strikes issued before this render saw the last one.
+    const strike = Math.max(strikesRef.current, strikes) + 1;
+    strikesRef.current = strike;
     const isFinal = strike >= MAX_STRIKES;
 
-    setStrikes(strike);
+    setStrikeState({ key: storageKey, count: strike });
     setWarning({ type, strike, isFinal });
+    if (storageKey) {
+      try {
+        localStorage.setItem(storageKey, String(strike));
+      } catch {
+        // Storage blocked (private mode): strikes still count for this page.
+      }
+    }
 
     if (isFinal) {
       doneRef.current = true;
       setTimeout(() => onAutoSubmitRef.current(), 2000);
     }
-  }, [enabled]);
+  }, [enabled, storageKey, strikes]);
 
   // On enable: if already in fullscreen (entered via briefing button), mark it;
   // otherwise request it now.

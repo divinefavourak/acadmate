@@ -574,7 +574,8 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
               <button
                 key={f}
                 onClick={() => setFilter(f)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                aria-pressed={filter === f}
+                className={`min-h-10 px-4 py-2 rounded-full text-sm font-semibold transition-all ${
                   filter === f
                     ? "bg-brand-600 text-white"
                     : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
@@ -601,7 +602,7 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
       <div className="glass-panel p-6 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
           <h3 className="font-bold text-lg">Ready for another round?</h3>
-          <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Keep practicing to improve your score.</p>
+          <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Keep practising to improve your score.</p>
         </div>
         <Link href="/exam/new" className="btn-primary flex items-center gap-2 whitespace-nowrap">
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
