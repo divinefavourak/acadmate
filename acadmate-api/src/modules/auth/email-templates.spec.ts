@@ -17,6 +17,9 @@ describe('reminderVariantsFor', () => {
 
   it('drops letters once their news is stale', () => {
     expect(reminderVariantsFor('FREE', NOV_2026)).toContain('registration2027');
+    // ePIN sales end on 15 January: nobody should get this letter too late to act on it.
+    expect(reminderVariantsFor('FREE', new Date('2027-01-12T09:00:00Z'))).toContain('registration2027');
+    expect(reminderVariantsFor('FREE', new Date('2027-01-13T09:00:00Z'))).not.toContain('registration2027');
     const later = new Date('2027-06-01T00:00:00Z');
     const options = reminderVariantsFor('FREE', later);
     expect(options).not.toContain('registration2027');
