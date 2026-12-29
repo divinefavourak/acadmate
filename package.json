@@ -48,6 +48,7 @@
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
+    "three": "^0.188.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
@@ -59,6 +60,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/react-katex": "^3.0.4",
+    "@types/three": "^0.188.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "pdf-lib": "^1.17.1",

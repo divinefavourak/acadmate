@@ -3,22 +3,11 @@
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { apiClient, ApiError } from "@/lib/api/client";
 import { setToken, relayTokenToFrontend, RelayError } from "@/lib/api/auth";
-import { scaleIn, stagger, fadeUp } from "@/lib/motion";
+import { AUTH_LINK, AuthCard, AuthHeading, Field, FormError, OrDivider } from "@/app/components/AuthCard";
 import { GoogleButton } from "../components/GoogleButton";
 import Loader from "@/app/components/Loader";
-
-function Divider() {
-  return (
-    <div className="flex items-center gap-3 my-1">
-      <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
-      <span className="text-xs text-slate-400">or</span>
-      <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
-    </div>
-  );
-}
 
 function LoginForm() {
   const router = useRouter();
@@ -41,7 +30,7 @@ function LoginForm() {
     try {
       const data = await apiClient<{ accessToken: string; user: { role: string } }>(
         "/api/auth/login",
-        { method: "POST", body: JSON.stringify({ identifier, password }), skipAuth: true },
+        { method: "POST", body: JSON.stringify({ identifier, password }), skipAuth: true, on401: "throw" },
       );
 
       setToken(data.accessToken);
@@ -51,6 +40,8 @@ function LoginForm() {
       setLoading(false);
       if (err instanceof RelayError) {
         setError("Sign-in failed due to a server configuration issue. Please try again later.");
+      } else if (err instanceof ApiError && err.status === 401) {
+        setError("Those details don’t match an account. Check them and try again.");
       } else {
         setError(err instanceof ApiError ? err.message : "Invalid credentials.");
       }
@@ -58,79 +49,62 @@ function LoginForm() {
   }
 
   return (
-    <motion.div
-      variants={scaleIn}
-      initial="hidden"
-      animate="visible"
-      className="glass-panel w-full max-w-md p-8 rounded-3xl relative overflow-hidden"
-    >
-      <div className="text-center mb-8">
-        <h1 className="text-2xl font-bold mb-2">Welcome Back</h1>
-        <p className="text-slate-500 dark:text-slate-400 text-sm">Enter your credentials to continue your prep.</p>
-      </div>
+    <AuthCard bar="Candidate sign in">
+      <AuthHeading title="Welcome back">Pick up where you stopped.</AuthHeading>
 
       <GoogleButton />
-      <Divider />
+      <OrDivider />
 
       <form className="space-y-5" onSubmit={handleSubmit}>
-        {error && (
-          <div className="px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm">
-            {error}
-          </div>
-        )}
+        {error && <FormError>{error}</FormError>}
 
-        <div className="space-y-1">
-          <label className="text-sm font-medium ml-1">Email or Phone Number</label>
-          <input
-            type="text"
-            autoComplete="username"
-            placeholder="jambite@example.com or 08012345678"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            required
-            className="w-full px-4 py-3 rounded-xl bg-white/50 dark:bg-black/50 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/50 transition-all"
-          />
-        </div>
+        <Field
+          label="Email or phone number"
+          type="text"
+          autoComplete="username"
+          placeholder="jambite@example.com or 08012345678"
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+          required
+        />
 
-        <div className="space-y-1">
-          <div className="flex items-center justify-between ml-1">
-            <label className="text-sm font-medium">Password</label>
-            <Link href="/forgot-password" className="text-xs text-brand-500 hover:text-brand-600 font-semibold">
-              Forgot?
+        <Field
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          placeholder="••••••••"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          aside={
+            <Link href="/forgot-password" className={AUTH_LINK}>
+              Forgot it?
             </Link>
-          </div>
-          <input
-            type="password"
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            className="w-full px-4 py-3 rounded-xl bg-white/50 dark:bg-black/50 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/50 transition-all"
-          />
-        </div>
+          }
+        />
 
         <button
           type="submit"
           disabled={loading}
-          className="btn-primary w-full block text-center mt-6 disabled:opacity-60 disabled:cursor-not-allowed"
+          className="keycap keycap-blue w-full"
         >
-          {loading ? "Signing in…" : "Sign In"}
+          {loading ? "Signing in…" : "Sign in"}
         </button>
       </form>
 
-      <p className="text-center text-sm text-slate-500 dark:text-slate-400 mt-8">
+      <p className="mt-6 text-center text-slate-600">
         Don&apos;t have an account?{" "}
-        <Link href="/register" className="text-brand-500 font-semibold hover:text-brand-600 transition-colors">
+        <Link href="/register" className={AUTH_LINK}>
           Create one
         </Link>
       </p>
-    </motion.div>
+    </AuthCard>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<Loader className="h-96" />}>
+    <Suspense fallback={<AuthCard bar="Candidate sign in"><Loader className="h-96" /></AuthCard>}>
       <LoginForm />
     </Suspense>
   );

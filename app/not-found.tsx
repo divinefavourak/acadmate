@@ -1,5 +1,16 @@
 import type { Metadata } from "next";
+import { Bricolage_Grotesque } from "next/font/google";
 import Link from "next/link";
+import { BrandMark } from "./components/BrandMark";
+import { NotFoundScene } from "./components/not-found/NotFoundScene";
+
+const display = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-bricolage",
+  display: "swap",
+  // This file is part of every route's tree, so don't preload its font everywhere.
+  preload: false,
+});
 
 export const metadata: Metadata = {
   title: "Page not found",
@@ -7,38 +18,52 @@ export const metadata: Metadata = {
 };
 
 /**
- * The 404 page, drawn as one row of a JAMB answer sheet: question 404, four
- * bubbles, none shaded. The page simply isn't on this paper.
+ * The 404 page, on the landing page's navy ground. The zero is an answer-sheet
+ * bubble with a pencil through it: the page simply isn't on this paper.
  */
 export default function NotFound() {
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 py-16 bg-slate-50 dark:bg-navy-950">
-      <div className="w-full max-w-md text-center">
-        <div
-          className="mx-auto mb-10 inline-flex items-center gap-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-5 py-4 font-mono"
-          aria-hidden
-        >
-          <span className="text-2xl font-bold tabular-nums text-slate-800 dark:text-slate-100">404.</span>
-          {["A", "B", "C", "D"].map((label) => (
-            <span
-              key={label}
-              className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-slate-300 dark:border-slate-600 text-sm font-semibold text-slate-400"
-            >
-              {label}
-            </span>
-          ))}
-        </div>
+    <main
+      className={`${display.variable} relative isolate flex min-h-svh flex-col overflow-hidden bg-navy-900 text-white`}
+    >
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute left-1/2 top-[-12rem] h-[40rem] w-[40rem] -translate-x-1/2 rounded-full bg-[conic-gradient(from_200deg,#1a91f0,#16b985,#8cd851,#1a91f0)] opacity-25 blur-3xl" />
+        <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.09)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
+      </div>
 
-        <h1 className="text-3xl font-bold tracking-tight">This page isn&apos;t on the paper</h1>
-        <p className="mt-3 text-slate-600 dark:text-slate-400 leading-relaxed">
-          No option fits: the link may be old, or the address has a typo. Everything else is where you left it.
+      <header className="mx-auto w-full max-w-6xl px-4 pt-5 md:px-6">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 rounded-lg font-display text-xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+        >
+          <span aria-hidden>
+            <BrandMark size={36} tone="dark" />
+          </span>
+          Acadmate
+        </Link>
+      </header>
+
+      <div className="flex flex-1 flex-col items-center justify-center px-4 pb-12 text-center">
+        <NotFoundScene className="h-[clamp(13rem,46svh,30rem)] w-full max-w-4xl" />
+
+        <h1 className="mt-2 font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-balance md:text-6xl">
+          This page isn&apos;t on the paper
+        </h1>
+        <p className="mt-4 max-w-md text-lg leading-relaxed text-slate-200">
+          The link may be old, or the address may have a typo.
         </p>
 
-        <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-          <Link href="/" className="btn-primary px-6 py-3">
+        <div className="mt-8 flex w-full max-w-sm flex-col gap-3 sm:w-auto sm:max-w-none sm:flex-row">
+          <Link
+            href="/"
+            className="rounded-lg bg-white px-6 py-3.5 font-bold text-navy-900 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
             Go to the home page
           </Link>
-          <Link href="/past-questions" className="btn-secondary px-6 py-3">
+          <Link
+            href="/past-questions"
+            className="rounded-lg border-2 border-white/25 px-6 py-3 font-semibold hover:border-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
             JAMB past questions
           </Link>
         </div>

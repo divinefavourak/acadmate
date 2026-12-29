@@ -6,6 +6,8 @@ import Link from "next/link";
 import { genConfig } from "react-nice-avatar";
 import type { AvatarFullConfig } from "react-nice-avatar";
 import { apiClient, ApiError } from "@/lib/api/client";
+import { AUTH_LINK, AuthCard, AuthHeading, Field, FormError } from "@/app/components/AuthCard";
+import { ExamScreen } from "@/app/components/ExamScreen";
 import UserAvatar from "@/app/components/UserAvatar";
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -88,111 +90,91 @@ export default function MockRegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-navy-900 text-white flex flex-col items-center justify-center p-6">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="text-center space-y-2">
-          <h1 className="text-2xl font-bold">Register for Mock Exam</h1>
-          <p className="text-sm text-slate-400">Your phone number must be on the approved list to register.</p>
-        </div>
+    <ExamScreen art>
+      <AuthCard bar="Mock exam registration">
+        <AuthHeading title="Register">Your phone number must be on the approved list.</AuthHeading>
 
-        <form onSubmit={handleSubmit} className="space-y-4 bg-white/5 rounded-2xl p-6">
-          {/* Avatar chooser */}
-          <div className="flex flex-col items-center gap-3">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="flex items-center gap-4">
             <UserAvatar
               avatarConfig={avatarUrl ? null : (avatarConfig as unknown as Record<string, unknown>)}
               avatarUrl={avatarUrl}
               name={name}
-              size={88}
-              className="ring-4 ring-brand-500/40"
+              size={80}
+              className="shrink-0 ring-4 ring-brand-200"
             />
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={randomizeAvatar}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/20 text-white transition-colors"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" x2="12" y1="22.08" y2="12"/></svg>
-                Randomise
-              </button>
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/20 text-white transition-colors"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
-                Upload
-              </button>
+            <div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={randomizeAvatar} className="rounded-xl border-2 border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+                  New avatar
+                </button>
+                <button type="button" onClick={() => fileRef.current?.click()} className="rounded-xl border-2 border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+                  Upload photo
+                </button>
+              </div>
+              <p className="mt-2 text-sm text-slate-600">Photos up to 2 MB.</p>
               <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleAvatarFile} />
             </div>
-            <p className="text-[11px] text-slate-500">Pick a fun avatar or upload your photo (max 2 MB)</p>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-slate-300">Phone Number</label>
-            <input
-              required
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. 08012345678"
-              className="w-full bg-white/10 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-slate-300">Full Name</label>
-            <input
-              required
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Your full name"
-              className="w-full bg-white/10 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-slate-300">4-Digit PIN</label>
-            <input
-              required
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-              placeholder="••••"
-              className="w-full bg-white/10 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-slate-500 text-center text-2xl tracking-[0.5em] focus:outline-none focus:border-brand-500"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-slate-300">Confirm PIN</label>
-            <input
-              required
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              value={confirmPin}
-              onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ""))}
-              placeholder="••••"
-              className="w-full bg-white/10 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-slate-500 text-center text-2xl tracking-[0.5em] focus:outline-none focus:border-brand-500"
-            />
-          </div>
-          {error && <p className="text-sm text-red-400">{error}</p>}
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-500 disabled:opacity-60 text-white font-semibold transition-colors"
-          >
+          <Field
+            label="Phone number"
+            required
+            type="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="08012345678"
+          />
+          <Field
+            label="Full name"
+            required
+            type="text"
+            autoComplete="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your full name"
+          />
+          <Field
+            label="4-digit PIN"
+            required
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            pattern="\d{4}"
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+            placeholder="••••"
+          />
+          <Field
+            label="PIN again"
+            required
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            pattern="\d{4}"
+            value={confirmPin}
+            onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ""))}
+            placeholder="••••"
+          />
+          {error && <FormError>{error}</FormError>}
+          <button type="submit" disabled={submitting} className="keycap keycap-blue w-full">
             {submitting ? "Registering…" : "Register"}
           </button>
         </form>
 
-        <p className="text-center text-sm text-slate-400">
+        <p className="mt-6 text-center text-slate-600">
           Already registered?{" "}
-          <Link href={`/mock/${id}/login`} className="text-brand-400 hover:text-brand-300">Log in</Link>
+          <Link href={`/mock/${id}/login`} className={AUTH_LINK}>
+            Log in
+          </Link>
         </p>
-        <p className="text-center text-sm">
-          <Link href={`/mock/${id}`} className="text-slate-500 hover:text-slate-300">← Back to exam info</Link>
+        <p className="mt-3 text-center text-sm">
+          <Link href={`/mock/${id}`} className="font-semibold text-slate-600 underline underline-offset-4 hover:text-slate-900">
+            Back to exam info
+          </Link>
         </p>
-      </div>
-    </div>
+      </AuthCard>
+    </ExamScreen>
   );
 }
