@@ -1,0 +1,21 @@
+/* The JAMB countdown's digits: pages of a tear-off calendar, with more pages under each. */
+.calendar-pages {
+  display: inline-flex;
+  gap: 0.09em;
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+  color: #0d1d2f;
+}
+.calendar-pages > span {
+  display: grid;
+  place-items: center;
+  width: 0.86em;
+  height: 1.12em;
+  padding-top: 0.14em;
+  border-radius: 0.1em;
+  background: linear-gradient(#0874d4 0.18em, #fff 0.18em);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0.03em 0 #f4f9fd, 0 0.045em 0 #a9c6de, 0 0.075em 0 #f4f9fd, 0 0.09em 0 #a9c6de, 0 0.2em 0.25em -0.1em rgba(4, 16, 32, 0.45);
+}

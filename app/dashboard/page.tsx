@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import StatCard from "./components/StatCard";
@@ -56,8 +55,6 @@ export default function DashboardPage() {
   const bestSubject = analytics?.subjectPerformance?.sort((a, b) => b.percentage - a.percentage)[0];
   const greeting = buildGreeting(user?.name ?? null, user?.onboardedAt ?? null);
   const premium = user?.plan === "PREMIUM";
-  const [countdownHidden, setCountdownHidden] = useState(false);
-  const hideCountdown = useCallback(() => setCountdownHidden(true), []);
 
   return (
     <motion.div
@@ -89,6 +86,11 @@ export default function DashboardPage() {
         </Link>
       </motion.div>
 
+      {/* Renders nothing until an admin sets the UTME date */}
+      <motion.div variants={fadeUp} className="empty:hidden">
+        <CountdownCard />
+      </motion.div>
+
       {/* Today's challenge and streak: the reason to come back each day */}
       <motion.div variants={fadeUp}>
         <DailyCard />
@@ -102,15 +104,14 @@ export default function DashboardPage() {
         <ContinueLearningCard />
       </motion.div>
 
-      {/* What to work on, and how long is left */}
-      <motion.div variants={fadeUp} className={`grid gap-3 sm:gap-6 ${countdownHidden ? "" : "md:grid-cols-[3fr_2fr]"}`}>
+      {/* What to work on */}
+      <motion.div variants={fadeUp}>
         <WeakTopicsCard
           topics={analytics?.weakTopics ?? []}
           total={analytics?.weakTopicsTotal ?? analytics?.weakTopics?.length ?? 0}
           hasExams={(analytics?.totalTests ?? 0) > 0}
           limit={5}
         />
-        {!countdownHidden && <CountdownCard onHidden={hideCountdown} />}
       </motion.div>
 
       {user && user.plan === "FREE" && (

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import HomeLandingContent, { type RecentBlogPost } from "./components/HomeLandingContent";
 import type { DemoQuestion } from "./components/PlayHero";
+import type { JambDate } from "./components/JambCountdown";
 import { PublicSiteShell } from "@/app/components/PublicSiteShell";
 import { buildMetadata, webSiteSchema, organizationSchema, SITE_NAME } from "@/lib/seo";
 import { getHub, getYear, aboutCount, type HubData, type PublicQuestion } from "@/lib/pastQuestions";
+import { daysUntil } from "@/lib/utmeDate";
 
 // Counts and the demo questions come from the API; refresh hourly like the
 // past-question pages they describe.
@@ -82,6 +84,21 @@ async function getRecentBlogPosts(): Promise<RecentBlogPost[]> {
   }
 }
 
+/** The next UTME, or null if no date is set in Admin → Settings or it has passed. */
+async function getJambDate(): Promise<JambDate | null> {
+  if (!API_URL) return null;
+  try {
+    const res = await fetch(`${API_URL}/api/public/utme-date`, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return null;
+    const { date } = (await res.json()) as { date: string | null };
+    if (!date) return null;
+    const days = daysUntil(date);
+    return days >= 0 ? { date, days } : null;
+  } catch {
+    return null;
+  }
+}
+
 // ─── Metadata ────────────────────────────────────────────────────────────────
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -108,7 +125,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function HomePage() {
   const hub = await safeHub();
-  const [questions, recentPosts] = await Promise.all([getDemoQuestions(hub), getRecentBlogPosts()]);
+  const [questions, recentPosts, jamb] = await Promise.all([getDemoQuestions(hub), getRecentBlogPosts(), getJambDate()]);
 
   return (
     <PublicSiteShell active="home" bleed>
@@ -118,7 +135,7 @@ export default async function HomePage() {
           __html: JSON.stringify([organizationSchema(), webSiteSchema()]),
         }}
       />
-      <HomeLandingContent hub={hub} questions={questions} recentPosts={recentPosts} />
+      <HomeLandingContent hub={hub} questions={questions} recentPosts={recentPosts} jamb={jamb} />
     </PublicSiteShell>
   );
 }

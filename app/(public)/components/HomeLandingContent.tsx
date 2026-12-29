@@ -3,6 +3,7 @@ import Image from "next/image";
 import { categoryLabel, type BlogCategory } from "@/app/blog/categories";
 import { HUB_PATH, aboutCount, capitalise, subjectPath, yearRange, type HubData } from "@/lib/pastQuestions";
 import { PlayHero, type DemoQuestion } from "./PlayHero";
+import { CountdownTag, JambCountdown, type JambDate } from "./JambCountdown";
 import { BookShelf } from "./BookShelf";
 import { ScrollProgress } from "./ScrollProgress";
 import { Object3D, StageProvider } from "@/app/components/three/StageProvider";
@@ -37,10 +38,12 @@ export default function HomeLandingContent({
   hub,
   questions,
   recentPosts = [],
+  jamb = null,
 }: {
   hub: HubData | null;
   questions: DemoQuestion[];
   recentPosts?: RecentBlogPost[];
+  jamb?: JambDate | null;
 }) {
   const subjects = hub?.subjects ?? [];
   const count = hub ? capitalise(aboutCount(hub.total)) : null;
@@ -59,6 +62,7 @@ export default function HomeLandingContent({
         <div aria-hidden className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_78%_40%,#4fadf9,transparent_70%)] opacity-70" />
         <div className={`${WRAP} grid items-center gap-12 pb-24 pt-10 md:pb-28 lg:min-h-[calc(100svh-5.5rem)] lg:grid-cols-[1fr_1.05fr] lg:gap-10 lg:pb-14 lg:pt-4`}>
           <div className="relative">
+            {jamb && <CountdownTag {...jamb} />}
             <h1 className="font-display text-[clamp(3.1rem,14vw,5.6rem)] font-extrabold leading-[0.9] tracking-[-0.04em] text-balance lg:text-[clamp(4rem,6.6vw,6.6rem)]">
               Practise JAMB the way you’ll <span data-draw="under" className="whitespace-nowrap">sit it.</span>
             </h1>
@@ -86,13 +90,15 @@ export default function HomeLandingContent({
         </div>
       </section>
 
+      {jamb && <JambCountdown {...jamb} className={WRAP} />}
+
       {/* ── PAPERS ── */}
       {books.length > 0 && (
         <section
           data-ink="#0d1d2f"
           aria-labelledby="papers-heading"
           className="perforated relative overflow-hidden bg-mint-400 pb-20 pt-24 text-navy-900 md:pb-28 md:pt-36"
-          style={{ "--above": "var(--color-brand-600)" } as React.CSSProperties}
+          style={{ "--above": jamb ? "#dcefff" : "var(--color-brand-600)" } as React.CSSProperties}
         >
           <div className={WRAP}>
             <h2 id="papers-heading" className={H2}>

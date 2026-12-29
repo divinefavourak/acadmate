@@ -99,8 +99,8 @@ export function isCalendarDate(s: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
-// The day the next UTME starts, for the dashboard countdown. Set by an admin
-// once JAMB announces it; null hides the countdown.
+// The day the next UTME starts, for the dashboard and home page countdowns. Set by an admin
+// once JAMB announces it; null hides them.
 export const UTME_DATE_KEY = 'utme_date';
 
 // Referral contest: who brings in the most friends between two Lagos dates

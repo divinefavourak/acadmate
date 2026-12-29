@@ -6,7 +6,7 @@ import { apiClient, ApiError } from "@/lib/api/client";
 
 const ENDPOINT = "/api/admin/settings/utme-date";
 
-/** The UTME start date behind the students' dashboard countdown. */
+/** The UTME start date behind the countdowns on the dashboard and the home page. */
 export default function UtmeDateCard() {
   const [saved, setSaved] = useState<string | null | undefined>(undefined);
   const [input, setInput] = useState("");
@@ -29,7 +29,7 @@ export default function UtmeDateCard() {
       const r = await apiClient<{ date: string | null }>(ENDPOINT, { method: "PATCH", body: JSON.stringify({ date }) });
       setSaved(r.date);
       setInput(r.date ?? "");
-      setMessage({ tone: "ok", text: r.date ? "Saved. Students see the countdown on their dashboard." : "Cleared. The countdown is hidden." });
+      setMessage({ tone: "ok", text: r.date ? "Saved. It’s on the dashboard now, and on the home page within about an hour." : "Cleared. The dashboard countdown is hidden now, and the home page one within about an hour." });
     } catch (err) {
       setMessage({ tone: "error", text: err instanceof ApiError ? err.message : "Couldn’t save. Try again." });
     } finally {
@@ -42,7 +42,7 @@ export default function UtmeDateCard() {
       <div>
         <h2 className="text-2xl font-bold tracking-tight mb-2">UTME countdown</h2>
         <p className="text-slate-500 dark:text-slate-400">
-          The day the next UTME starts. Students see “N days to go” on their dashboard. Leave it empty until JAMB
+          The day the next UTME starts. The dashboard and the home page count down to it. Leave it empty until JAMB
           announces the date.
         </p>
       </div>
