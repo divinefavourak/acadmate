@@ -152,19 +152,19 @@ const BOTH: Plan[] = ['FREE', 'PREMIUM'];
 const LETTERS: Record<ReminderVariant, Letter> = {
   // Sources: JAMB advisories on @jamb_hq, 4, 6 and 16 Nov 2026 (reported by
   // Legit.ng, Blueprint, CrispNG); NIN alignment reopening, 16 Oct 2026;
-  // e-Facility course changes, Vanguard, 18 Nov 2026. Dates from jamb.gov.ng on
-  // 29 Dec 2026: registration to 15 Jan 2027, 18:00; UTME from 15 Mar 2027.
-  // Some reports give 17 Jan as the close, so the letter works to the 15th.
+  // e-Facility course changes, Vanguard, 18 Nov 2026. Dates from the 2027
+  // calendar in JAMB's bulletin of 30 Nov 2026 (page 20): ePIN sales to 15 Jan
+  // 2027, registration to 17 Jan, UTME 15 to 25 Mar.
   registration2027: {
     subject: (first) => `${first === 'there' ? 'Five' : `${first}, five`} JAMB registration mistakes to avoid before 15 January`,
-    inboxPreview: 'Registration for the 2027 UTME is open now. Finish yours by 15 January, and check these five things first.',
+    inboxPreview: 'JAMB stops selling the ePIN on 15 January, and you can’t register without it. Check these five things first.',
     plans: BOTH,
     // Last sent on 12 January, so there are still a few days left to act on it.
     until: new Date('2027-01-13T00:00:00Z'),
     body: (first) => `
-      ${h1('Register for JAMB by 15 January, and get it right')}
+      ${h1('Get your JAMB ePIN by 15 January, and register right')}
       ${p(`Hi ${first},`)}
-      ${p('Registration for the 2027 UTME is open. JAMB’s website shows it closing at <strong>6pm on Friday, 15 January 2027</strong>, and the exam starts on Monday, 15 March. You may see a later closing date elsewhere. Work to the 15th, and don’t leave it to the last day, when centres are full and networks are slow.')}
+      ${p('Registration for the 2027 UTME is open. JAMB’s calendar has two deadlines: ePIN sales end on <strong>Friday, 15 January 2027</strong>, and registration closes on <strong>Sunday, 17 January</strong>. You can’t register without an ePIN, so treat the 15th as your deadline. Don’t leave it to the last day, when centres are full and networks are slow. The exam starts on Monday, 15 March.')}
       ${p('If you’ve registered already, use this list to check your slip. JAMB spent most of November warning candidates about the same handful of mistakes, and every one of them happens before you sit a single question.')}
       ${p('These come from JAMB’s own posts on its official X account (@jamb_hq):')}
       ${ol([
