@@ -152,17 +152,20 @@ const BOTH: Plan[] = ['FREE', 'PREMIUM'];
 const LETTERS: Record<ReminderVariant, Letter> = {
   // Sources: JAMB advisories on @jamb_hq, 4, 6 and 16 Nov 2026 (reported by
   // Legit.ng, Blueprint, CrispNG); NIN alignment reopening, 16 Oct 2026;
-  // e-Facility course changes, Vanguard, 18 Nov 2026. 2026 registration ran
-  // 26 Jan to 28 Feb 2026. JAMB had not announced 2027 dates as of Nov 2026.
+  // e-Facility course changes, Vanguard, 18 Nov 2026. Dates from jamb.gov.ng on
+  // 29 Dec 2026: registration to 15 Jan 2027, 18:00; UTME from 15 Mar 2027.
+  // Some reports give 17 Jan as the close, so the letter works to the 15th.
   registration2027: {
-    subject: (first) => `${first === 'there' ? 'Five' : `${first}, five`} JAMB registration mistakes to fix now`,
-    inboxPreview: 'JAMB has told 2027 candidates what goes wrong at registration. Most of it you can fix this week.',
+    subject: (first) => `${first === 'there' ? 'Five' : `${first}, five`} JAMB registration mistakes to avoid before 15 January`,
+    inboxPreview: 'Registration for the 2027 UTME is open now. Finish yours by 15 January, and check these five things first.',
     plans: BOTH,
-    until: new Date('2027-03-01T00:00:00Z'),
+    // Last sent on 12 January, so there are still a few days left to act on it.
+    until: new Date('2027-01-13T00:00:00Z'),
     body: (first) => `
-      ${h1('Get your 2027 registration right before it opens')}
+      ${h1('Register for JAMB by 15 January, and get it right')}
       ${p(`Hi ${first},`)}
-      ${p('JAMB hasn’t announced the dates for 2027 UTME registration yet. Last year it ran from 26 January to 28 February, so you have a few weeks. Use them, because JAMB spent most of November warning candidates about the same handful of mistakes, and every one of them happens before you sit a single question.')}
+      ${p('Registration for the 2027 UTME is open. JAMB’s website shows it closing at <strong>6pm on Friday, 15 January 2027</strong>, and the exam starts on Monday, 15 March. You may see a later closing date elsewhere. Work to the 15th, and don’t leave it to the last day, when centres are full and networks are slow.')}
+      ${p('If you’ve registered already, use this list to check your slip. JAMB spent most of November warning candidates about the same handful of mistakes, and every one of them happens before you sit a single question.')}
       ${p('These come from JAMB’s own posts on its official X account (@jamb_hq):')}
       ${ol([
         '<strong>A wrong subject combination.</strong> JAMB says the wrong four subjects can make you ineligible for your course no matter what you score. Two courses with similar names can need different subjects. Check yours on JAMB’s official brochure site, ' + link('https://ibass.jamb.gov.ng', 'IBASS') + ', not with a friend or the café operator.',
@@ -175,7 +178,7 @@ const LETTERS: Record<ReminderVariant, Letter> = {
         ${p('Spend fifteen minutes on two checks: open IBASS and confirm the subject combination for your first-choice course, then open your NIN slip and compare it letter by letter with how you write your name.')}
         <p style="margin:0">Once that’s done, the rest of your time can go to scoring well.</p>`)}
       ${h2('Then put in some practice')}
-      ${p('Registration is paperwork. Your score comes from the months after it. A twenty-question session on the CBT screen takes about fifteen minutes and shows you exactly where you stand.')}
+      ${p('Registration is paperwork. Your score comes from the weeks after it. A twenty-question session on the CBT screen takes about fifteen minutes and shows you exactly where you stand.')}
       <p style="margin:0 0 8px">${button(frontendUrl('/exam/new'), 'Start a practice session')}</p>
       ${signoff}
       ${ps('JAMB has also moved change of course or institution fully online, through the e-Facility portal. You no longer need to visit an office, and you shouldn’t pay anyone to do it for you or share your OTP.')}`,
@@ -204,7 +207,7 @@ const LETTERS: Record<ReminderVariant, Letter> = {
       ${h2('4. She made past questions her “best friend”')}
       ${p('Her phrase. She used past-question books, CBT practice sites and free online material. Past questions show you how JAMB words things, which topics come back year after year, and how fast you need to move.')}
       ${h2('5. She worked on her weak subject early')}
-      ${p('She found her strengths and weaknesses first and gave each subject the time it needed. Her advice to candidates was to attack weak points early, not in April.')}
+      ${p('She found her strengths and weaknesses first and gave each subject the time it needed. Her advice to candidates was to attack weak points early, not in the last few weeks.')}
       ${callout('Copy one thing this week', `
         <p style="margin:0">Pick a time tomorrow, set an alarm for it, and when it rings, do one twenty-question session in your weakest subject. Write the score down. Do the same next week and compare.</p>`)}
       <p style="margin:0 0 8px">${button(frontendUrl('/exam/new'), 'Start that session')}</p>
