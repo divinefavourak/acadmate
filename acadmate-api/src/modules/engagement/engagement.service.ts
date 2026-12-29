@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../auth/mail.service';
 import { SettingsService } from '../settings/settings.service';
-import { pickReminderVariant, type BlogTeaser } from '../auth/email-templates';
+import { letterSentBeforeTracking, pickNextLetter, reminderVariantsFor, type BlogTeaser } from '../auth/email-templates';
 import { unsubscribeUrl } from '../../common/utils/unsubscribe-token';
 
 type Plan = 'FREE' | 'PREMIUM';
@@ -31,7 +31,8 @@ export interface ReminderRunResult {
 
 /**
  * Occasional practice reminders. Once a day it picks a small random batch of
- * students who have gone quiet and emails each one a short nudge. Random
+ * students who have gone quiet and emails each one a letter they haven't had
+ * before; a student who has had them all is left alone until there's a new one. Random
  * selection plus a fortnight cooldown spreads a small daily allowance over the
  * whole user base, which is the point: Gmail caps sends per day.
  */
@@ -59,11 +60,15 @@ export class EngagementService {
       const posts = await this.latestBlogPosts();
 
       for (const user of batch) {
+        const variant = pickNextLetter(user.id, user.plan, await this.lettersReceived(user));
+        if (!variant) continue; // nothing new for them
         // Claim each person just before their send, not the whole batch up front:
         // if the run stops early, the people never reached stay eligible.
         // Claiming before (not after) the send means a crash can't email anyone twice.
-        await this.setLastReminder(user.id, new Date());
-        const variant = pickReminderVariant(user.id, user.plan);
+        await this.prisma.$transaction([
+          this.setLastReminder(user.id, new Date()),
+          this.prisma.studentLetter.create({ data: { userId: user.id, letter: variant } }),
+        ]);
         try {
           await this.mail.sendReminder(user.email, user.name, variant, unsubscribeUrl(user.id), posts);
           result.sent++;
@@ -72,10 +77,13 @@ export class EngagementService {
           const message = err instanceof Error ? err.message : String(err);
           this.logger.warn(`Reminder failed for user ${user.id}: ${message}`);
           // Out of daily quota: this send didn't happen and every further one
-          // would fail too. Give this person their old cooldown back and stop.
+          // would fail too. Undo this person's claim and stop.
           // Any other failure keeps the claim, so a bad address isn't retried daily.
           if (/quota|rate limit|429/i.test(message)) {
-            await this.setLastReminder(user.id, user.lastReminderAt);
+            await this.prisma.$transaction([
+              this.setLastReminder(user.id, user.lastReminderAt),
+              this.prisma.studentLetter.deleteMany({ where: { userId: user.id, letter: variant } }),
+            ]);
             result.stoppedEarly = true;
             break;
           }
@@ -89,6 +97,18 @@ export class EngagementService {
     }
   }
 
+  /**
+   * Letters this student has already been sent. Someone last written to before
+   * letters were recorded has no rows yet, so their last one is worked out and saved.
+   */
+  private async lettersReceived(user: Candidate): Promise<Set<string>> {
+    const rows = await this.prisma.studentLetter.findMany({ where: { userId: user.id }, select: { letter: true } });
+    if (rows.length > 0 || !user.lastReminderAt) return new Set(rows.map((r) => r.letter));
+    const letter = letterSentBeforeTracking(user.id, user.plan, user.lastReminderAt);
+    await this.prisma.studentLetter.create({ data: { userId: user.id, letter, sentAt: user.lastReminderAt } });
+    return new Set([letter]);
+  }
+
   /** Mostly Free users, some Premium; if one group runs short the other fills the gap. */
   private async pickBatch(limit: number): Promise<Candidate[]> {
     const freeWanted = Math.ceil(limit * FREE_SHARE);
@@ -100,7 +120,8 @@ export class EngagementService {
   }
 
   private async candidates(plan: Plan, limit: number, excludeIds: string[] = []): Promise<Candidate[]> {
-    if (limit <= 0) return [];
+    const letters = reminderVariantsFor(plan);
+    if (limit <= 0 || letters.length === 0) return [];
     const exclude = excludeIds.length ? Prisma.sql`AND u.id NOT IN (${Prisma.join(excludeIds)})` : Prisma.empty;
     return this.prisma.$queryRaw<Candidate[]>`
       SELECT u.id, COALESCE(NULLIF(u."deliveryEmail", ''), u.email) AS email, u.name, u.plan::text AS plan, u."lastReminderAt"
@@ -119,6 +140,10 @@ export class EngagementService {
           SELECT 1 FROM exam_sessions e
           WHERE e."userId" = u.id AND e."createdAt" > now() - make_interval(days => ${INACTIVE_DAYS}::int)
         )
+        AND (
+          SELECT count(*) FROM student_letters l
+          WHERE l."userId" = u.id AND l.letter IN (${Prisma.join(letters)})
+        ) < ${letters.length}::int
         ${exclude}
       ORDER BY random()
       LIMIT ${limit}`;

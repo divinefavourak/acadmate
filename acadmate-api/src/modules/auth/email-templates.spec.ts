@@ -1,12 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   ALL_REMINDER_VARIANTS,
-  pickReminderVariant,
+  pickNextLetter,
   reminderEmail,
   reminderVariantsFor,
 } from './email-templates';
 
-const DAY = 24 * 60 * 60 * 1000;
 const NOV_2026 = new Date('2026-11-25T09:00:00Z');
 
 describe('reminderVariantsFor', () => {
@@ -28,22 +27,43 @@ describe('reminderVariantsFor', () => {
   });
 });
 
-describe('pickReminderVariant', () => {
-  it('sends a different letter each fortnight to the same user', () => {
-    for (const id of ['cm1abc', 'cm9xyz', 'user-42']) {
-      let previous = pickReminderVariant(id, 'FREE', NOV_2026);
-      for (let i = 1; i <= 6; i++) {
-        const next = pickReminderVariant(id, 'FREE', new Date(NOV_2026.getTime() + i * 14 * DAY));
-        expect(next).not.toBe(previous);
-        previous = next;
+describe('pickNextLetter', () => {
+  const JAN_2027 = new Date('2027-01-04T09:00:00Z');
+
+  it('goes through every letter once, then has nothing left to send', () => {
+    for (const plan of ['FREE', 'PREMIUM'] as const) {
+      const received = new Set<string>();
+      const available = reminderVariantsFor(plan, JAN_2027);
+      for (let i = 0; i < available.length; i++) {
+        const next = pickNextLetter('cm1abc', plan, received, JAN_2027);
+        expect(next).not.toBeNull();
+        expect(received.has(next!)).toBe(false);
+        received.add(next!);
       }
+      expect([...received].sort()).toEqual([...available].sort());
+      expect(pickNextLetter('cm1abc', plan, received, JAN_2027)).toBeNull();
     }
   });
 
-  it('only picks letters the plan allows', () => {
-    for (let i = 0; i < 50; i++) {
-      expect(pickReminderVariant(`user-${i}`, 'PREMIUM', NOV_2026)).not.toBe('fullMock');
-    }
+  it('sends the letter that expires soonest first', () => {
+    expect(pickNextLetter('u', 'FREE', new Set(), JAN_2027)).toBe('registration2027');
+    expect(pickNextLetter('u', 'FREE', new Set(['registration2027']), JAN_2027)).toBe('studyPlan');
+  });
+
+  it('gives different students different undated letters', () => {
+    const dated = new Set(['registration2027', 'studyPlan', 'english', 'topScorer']);
+    const picks = new Set(Array.from({ length: 50 }, (_, i) => pickNextLetter(`user-${i}`, 'FREE', dated, JAN_2027)));
+    expect(picks.size).toBeGreaterThan(1);
+  });
+
+  it('sends the mock and exam letters only around their dates', () => {
+    const on = (day: string) => reminderVariantsFor('FREE', new Date(`${day}T09:00:00Z`));
+    expect(on('2027-01-24')).not.toContain('mockDay');
+    expect(on('2027-02-19')).toContain('mockDay');
+    expect(on('2027-02-20')).not.toContain('mockDay');
+    expect(on('2027-02-28')).not.toContain('examWeek');
+    expect(on('2027-03-13')).toContain('examWeek');
+    expect(on('2027-03-14')).not.toContain('examWeek');
   });
 });
 

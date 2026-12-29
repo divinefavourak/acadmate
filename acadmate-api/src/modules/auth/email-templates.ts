@@ -118,7 +118,8 @@ export function welcomeEmail(name: string | null): { subject: string; html: stri
 // Each inactive student gets at most one letter a fortnight (see
 // EngagementService). A letter is a proper read with one clear thing to do,
 // and some letters carry news that goes stale, so those have an `until` date
-// after which nobody is sent them.
+// after which nobody is sent them. Nobody gets the same letter twice: the keys
+// below are stored per student (StudentLetter), so don't rename or reuse one.
 
 type Plan = 'FREE' | 'PREMIUM';
 
@@ -128,7 +129,12 @@ export type ReminderVariant =
   | 'howToStudy'
   | 'ifThenPlan'
   | 'marksMath'
-  | 'fullMock';
+  | 'fullMock'
+  | 'studyPlan'
+  | 'mockDay'
+  | 'examWeek'
+  | 'english'
+  | 'wrongAnswers';
 
 /** A published blog post, as the "From the blog" block shows it. */
 export interface BlogTeaser {
@@ -143,6 +149,8 @@ interface Letter {
   inboxPreview: string;
   body: (first: string) => string;
   plans: Plan[];
+  /** Don't send this letter before this date. */
+  from?: Date;
   /** Stop sending this letter after this date (the news in it has gone stale). */
   until?: Date;
 }
@@ -348,13 +356,159 @@ const LETTERS: Record<ReminderVariant, Letter> = {
       ${signoff}
       ${ps('In your next free session, check your average time per question at the end. If it’s over 40 seconds, practise speed in that subject before anything else.')}`,
   },
+
+  // Dates: JAMB bulletin of 30 Nov 2026, page 20.
+  studyPlan: {
+    subject: (first) => `${first === 'there' ? 'Your' : `${first}, your`} study plan from now to 15 March`,
+    inboxPreview: 'The UTME starts on 15 March. Split the time into three parts, and give each one a single job.',
+    plans: BOTH,
+    until: new Date('2027-02-08T00:00:00Z'),
+    body: (first) => `
+      ${h1('Your study plan from now to 15 March')}
+      ${p(`Hi ${first},`)}
+      ${p('JAMB’s calendar puts the 2027 UTME between <strong>15 and 25 March</strong>. You won’t choose your day, so plan to be ready for the 15th.')}
+      ${p('“Read everything again” is hard to start and impossible to finish. Split the time into three parts instead, and give each part one job.')}
+      ${h2('Part 1. Now to mid-February: fix weak topics')}
+      ${p('Do one practice session in each of your four subjects and write down the topics you miss. Then take one topic at a time: read it, close the book, and answer questions on it until you stop making the same mistake.')}
+      ${p('Start with the topics that cost you the most marks, even if they’re the ones you like least.')}
+      ${h2('Part 2. The last two weeks of February: practise the clock')}
+      ${p('Now mix topics and time yourself. The UTME gives you 180 questions in two hours, or about 40 seconds each. Practise leaving a hard question and coming back to it.')}
+      ${h2('Part 3. March: revise what you got wrong')}
+      ${p('Don’t open new textbooks now. Go back through the questions you missed in the first two parts and answer them again. Sleep properly in the last few days, because a tired brain is slow at everything you’ve learnt.')}
+      ${callout('A normal week', `
+        ${ul([
+          '<strong>Monday to Thursday:</strong> one subject a day, one weak topic, then twenty questions.',
+          '<strong>Friday:</strong> English, because every candidate sits it.',
+          '<strong>Saturday:</strong> a longer timed session, then go through every wrong answer.',
+          '<strong>Sunday:</strong> rest, or catch up on the day you missed.',
+        ])}
+        <p style="margin:0">Missed a day? Carry on from today. Don’t restart the plan.</p>`)}
+      <p style="margin:0 0 8px">${button(frontendUrl('/exam/new'), 'Find your weak topics')}</p>
+      ${signoff}
+      ${ps('Your four subjects should match your course. If you’re not sure they do, check on ' + link('https://ibass.jamb.gov.ng', 'IBASS') + ' before you plan around them.')}`,
+  },
+
+  // Mock date and the 20 Dec close of mock selection: JAMB bulletin of
+  // 30 Nov 2026, page 20.
+  mockDay: {
+    subject: () => 'JAMB’s mock is on 20 February. Use it, even from home',
+    inboxPreview: 'Sitting the mock or not, that Saturday is a good day to find out where you stand.',
+    plans: BOTH,
+    from: new Date('2027-01-25T00:00:00Z'),
+    until: new Date('2027-02-20T00:00:00Z'),
+    body: (first) => `
+      ${h1('JAMB’s mock is on 20 February. Use it, even from home')}
+      ${p(`Hi ${first},`)}
+      ${p('JAMB’s mock exam is on <strong>Saturday, 20 February</strong>, about three weeks before the UTME starts. Only candidates who chose the mock when they registered can sit it, and that choice closed on 20 December.')}
+      ${h2('If you’re sitting it')}
+      ${ul([
+        '<strong>Treat it as a rehearsal.</strong> Time the journey, see how check-in works, and get used to the screen.',
+        '<strong>Don’t panic over the score.</strong> It isn’t your UTME result. What you want from it is a list of things to fix.',
+        '<strong>Write things down when you get home.</strong> Which subject ran out of time? Which topics surprised you? By Monday you’ll have forgotten.',
+      ])}
+      ${h2('If you’re not')}
+      ${p('Hold your own that same Saturday. Pick a quiet place, put your phone in another room, and practise your four subjects one after the other with a timer running. Don’t pause and don’t check answers until the end.')}
+      ${callout('What to do with the result', `
+        ${ol([
+          'List every question you got wrong or guessed.',
+          'Beside each one, write why: didn’t know it, misread it, or ran out of time.',
+          'Spend the next three weeks on the longest list.',
+        ])}
+        <p style="margin:0">Three weeks is enough time to fix several topics if you know which ones they are.</p>`)}
+      <p style="margin:0 0 8px">${button(frontendUrl('/exam/new'), 'Start a timed session')}</p>
+      ${signoff}`,
+  },
+
+  // Dates: JAMB bulletin of 30 Nov 2026, page 20. Hall rules: BusinessDay and
+  // Legit.ng on JAMB's 2026 list of 23 banned items. Keys: used since the 2017
+  // UTME; the practice screen has the same A-D, N, P and S.
+  examWeek: {
+    subject: (first) => `${first === 'there' ? 'Before' : `${first}, before`} you walk into the JAMB hall`,
+    inboxPreview: 'What to carry, what to leave at home, and what to do if a question refuses to budge.',
+    plans: BOTH,
+    from: new Date('2027-03-01T00:00:00Z'),
+    until: new Date('2027-03-14T00:00:00Z'),
+    body: (first) => `
+      ${h1('Before you walk into the JAMB hall')}
+      ${p(`Hi ${first},`)}
+      ${p('The UTME runs from <strong>15 to 25 March</strong>. Most of the work is done. These last days are about not losing marks to things that have nothing to do with Chemistry.')}
+      ${h2('Before the day')}
+      ${ul([
+        '<strong>Print your exam slip</strong> once JAMB releases it. Your date, time and centre are on it. Read all three twice.',
+        '<strong>Find your centre early.</strong> Go there before the day if you can, and note how long the journey takes.',
+        '<strong>Leave the banned items at home.</strong> In 2026 JAMB banned phones, watches, calculators and even pens. News reports said candidates could bring only their slip and an HB pencil. Check the 2027 instructions from JAMB, and if you’re in doubt about something, leave it at home.',
+      ])}
+      ${h2('In the hall')}
+      ${ul([
+        '<strong>You don’t need the mouse.</strong> Press A, B, C or D to answer, N for the next question and P for the previous one. Be careful with S, which is for submitting.',
+        '<strong>Don’t fight one question.</strong> If you’re stuck after a minute, pick your best guess, move on, and come back if there’s time.',
+        '<strong>If the computer has a problem, say so at once.</strong> Raise your hand and tell an official. Don’t wait for it to fix itself.',
+      ])}
+      ${callout('The night before', `
+        <p style="margin:0">Put your slip where you can’t miss it, set two alarms, and stop reading early enough to sleep. One more chapter at midnight won’t help as much as a clear head will.</p>`)}
+      ${p('If you want something light to do, try a short session using only the keyboard. The A to D, N, P and S keys work on our practice screen too.')}
+      <p style="margin:0 0 8px">${button(frontendUrl('/exam/new'), 'Practise with the keys')}</p>
+      ${p('We’re rooting for you.')}
+      ${signoff}`,
+  },
+
+  // Use of English: 60 of the 180 questions, marked out of 100 like the rest.
+  // Novel: MySchoolGist and CrispNG on the 2027 text; not confirmed on
+  // jamb.gov.ng, so the letter asks students to check.
+  english: {
+    subject: () => 'The one JAMB subject nobody gets to skip',
+    inboxPreview: 'Sixty questions, a quarter of your score, and the subject most students leave for last.',
+    plans: BOTH,
+    until: new Date('2027-03-15T00:00:00Z'),
+    body: (first) => `
+      ${h1('The one JAMB subject nobody gets to skip')}
+      ${p(`Hi ${first},`)}
+      ${p('Medicine, Law, Accounting, Fine Art: every candidate sits Use of English. It has 60 of the 180 questions and carries a quarter of your total score. It’s also the subject many students don’t revise, because they speak it every day.')}
+      ${p('Speaking it and answering sixty timed questions on it are different skills. The good news is that a few habits cover a lot of it.')}
+      ${h2('1. Read the questions before the passage')}
+      ${p('Then you know what you’re looking for as you read. Answer from what the passage says, even when you know more about the topic than the writer does.')}
+      ${h2('2. Learn words in sentences')}
+      ${p('A list of synonyms fades quickly. When you meet a new word, write the sentence you found it in and one of your own. JAMB tests words in context, so learn them that way.')}
+      ${h2('3. Say the sounds aloud')}
+      ${p('For vowels, consonants and stress, silent reading doesn’t help much. Say the options aloud when you practise. Spelling misleads you here: <em>“said”</em> rhymes with <em>“bed”</em>, not <em>“paid”</em>.')}
+      ${h2('4. Read the novel yourself')}
+      ${p('The set text for 2027 is reported to be <em>Wounds to Wings</em> by Samuel Adekoya. Confirm it with your registration materials, then read the book itself. Summaries leave out the small details that questions are made from.')}
+      ${callout('This week', `
+        <p style="margin:0">Do twenty English questions, three times, on three different days. After each session, sort your mistakes into passage, vocabulary, grammar or sounds. The biggest pile is where to start.</p>`)}
+      <p style="margin:0 0 8px">${button(frontendUrl('/exam/new'), 'Do twenty English questions')}</p>
+      ${signoff}`,
+  },
+
+  wrongAnswers: {
+    subject: () => 'Your wrong answers are worth more than your score',
+    inboxPreview: 'There are three kinds of wrong answer, and each one needs a different fix.',
+    plans: BOTH,
+    body: (first) => `
+      ${h1('Your wrong answers are worth more than your score')}
+      ${p(`Hi ${first},`)}
+      ${p('You finish a session, see 12 out of 20, feel something about it, and close the tab. The twelve you already knew. The other eight are the reason to practise, and they’re the part most people never look at.')}
+      ${p('Go back through them and you’ll find they aren’t all the same.')}
+      ${h2('“I didn’t know it”')}
+      ${p('A gap in what you’ve learnt. Read the explanation, go back to the topic, and try three more questions on it. Doing more random practice won’t fill this one.')}
+      ${h2('“I knew it, but I misread it”')}
+      ${p('You missed a <em>not</em>, an <em>except</em>, or a unit. You don’t need more study here. You need a habit: read the last line of the question twice before you look at the options.')}
+      ${h2('“I ran out of time, or I guessed”')}
+      ${p('This one is about pace. Count your lucky guesses too. A right answer you can’t explain may be wrong next time.')}
+      ${callout('Start a mistakes page', `
+        ${p('Take one page in a notebook for each subject. For every wrong answer, write one line:')}
+        <p style="margin:0 0 12px"><em>Topic. Why I missed it. The rule in my own words.</em></p>
+        <p style="margin:0">Read the page before your next session in that subject. In the last week before an exam, those pages are the best revision notes you can have, because they’re only about you.</p>`)}
+      <p style="margin:0 0 8px">${button(frontendUrl('/exam/new'), 'Start a session')}</p>
+      ${signoff}
+      ${ps(`Already have sessions on Acadmate? ${link(frontendUrl('/analytics'), 'Your analytics page')} shows the topics you miss most, so you can start your page from there.`)}`,
+  },
 };
 
-/** Letters a user can get today: right plan, and not past its `until` date. */
+/** Letters a user can get today: right plan, and inside its `from` and `until` dates. */
 export function reminderVariantsFor(plan: Plan, now = new Date()): ReminderVariant[] {
   return (Object.keys(LETTERS) as ReminderVariant[]).filter((v) => {
     const letter = LETTERS[v];
-    return letter.plans.includes(plan) && (!letter.until || now < letter.until);
+    return letter.plans.includes(plan) && (!letter.from || now >= letter.from) && (!letter.until || now < letter.until);
   });
 }
 
@@ -363,18 +517,41 @@ export const ALL_REMINDER_VARIANTS = Object.keys(LETTERS) as ReminderVariant[];
 
 const FORTNIGHT_MS = 14 * 24 * 60 * 60 * 1000;
 
-/**
- * Which letter this user gets now. It steps through the list one letter per
- * fortnight, offset per user so a day's batch gets a mix. A user hears from us
- * at most once a fortnight, so two letters in a row always fall in different
- * fortnights and differ, without storing what we sent last.
- */
-export function pickReminderVariant(userId: string, plan: Plan, now = new Date()): ReminderVariant {
-  const options = reminderVariantsFor(plan, now);
+const hashOf = (text: string) => {
   let hash = 0;
-  for (const ch of userId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const fortnight = Math.floor(now.getTime() / FORTNIGHT_MS);
-  return options[(fortnight + hash) % options.length];
+  for (const ch of text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return hash;
+};
+
+/**
+ * The next letter for this user, or null if they've had every one they can get
+ * today. Letters with a last date go first, soonest first, so nobody misses
+ * dated news. The rest vary by user, so a day's batch gets a mix.
+ */
+export function pickNextLetter(
+  userId: string,
+  plan: Plan,
+  received: ReadonlySet<string>,
+  now = new Date(),
+): ReminderVariant | null {
+  const unseen = reminderVariantsFor(plan, now).filter((v) => !received.has(v));
+  if (unseen.length === 0) return null;
+  const dated = unseen
+    .filter((v) => LETTERS[v].until)
+    .sort((a, b) => LETTERS[a].until!.getTime() - LETTERS[b].until!.getTime());
+  return dated[0] ?? unseen[hashOf(userId) % unseen.length];
+}
+
+/**
+ * Before letters were recorded, the choice depended only on the user, the plan
+ * and the date, so the last one sent can be worked out from `lastReminderAt`.
+ * Keep this list and its dates as they were; new letters don't belong here.
+ */
+export function letterSentBeforeTracking(userId: string, plan: Plan, sentAt: Date): ReminderVariant {
+  const options: ReminderVariant[] = ['registration2027', 'topScorer', 'howToStudy', 'ifThenPlan', 'marksMath'];
+  if (plan === 'FREE') options.push('fullMock');
+  const fortnight = Math.floor(sentAt.getTime() / FORTNIGHT_MS);
+  return options[(fortnight + hashOf(userId)) % options.length];
 }
 
 function blogBlock(posts: BlogTeaser[]): string {
