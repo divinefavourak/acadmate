@@ -55,11 +55,26 @@ model User {
   referredBy        User?         @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
   referrals         User[]        @relation("Referrals")
   pushSubscriptions PushSubscription[]
+  letters           StudentLetter[]
 
   @@index([email])
   @@index([phone])
   @@index([referredById])
   @@map("users")
+}
+
+// Which study letters a student has been sent, so nobody gets one twice.
+// `letter` is a ReminderVariant key from email-templates.ts.
+model StudentLetter {
+  id     String   @id @default(cuid())
+  userId String
+  letter String
+  sentAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, letter])
+  @@map("student_letters")
 }
 
 model AccessToken {

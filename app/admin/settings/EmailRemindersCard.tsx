@@ -103,7 +103,7 @@ export default function EmailRemindersCard() {
         <p className="text-slate-500 dark:text-slate-400">
           Every day at 10:00 (Lagos time) a random batch of students who haven’t practised in 5 days gets a study
           letter: a short read on JAMB news, study methods or motivation, with your two newest blog posts at the
-          bottom. Each student gets at most one every 14 days, and most of the batch is Free users. New students
+          bottom. Each student gets at most one every 14 days and never the same letter twice, and most of the batch is Free users. New students
           also get a welcome email when they sign up.
         </p>
       </div>
@@ -215,7 +215,7 @@ export default function EmailRemindersCard() {
               {busy === "test" ? "Sending…" : "Email me the test versions"}
             </button>
             <p className="mt-2 text-xs text-slate-500">
-              Sends the welcome email and all six letters to {settings.deliveryEmail || settings.loginEmail || "your address"}.
+              Sends the welcome email and every letter to {settings.deliveryEmail || settings.loginEmail || "your address"}.
             </p>
           </div>
         </div>
