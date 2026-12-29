@@ -4,6 +4,9 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiClient } from "@/lib/api/client";
+import { AUTH_LINK, AuthCard, AuthHeading } from "@/app/components/AuthCard";
+import { ExamScreen } from "@/app/components/ExamScreen";
+import Loader from "@/app/components/Loader";
 
 interface ExamInfo {
   id: string;
@@ -86,127 +89,102 @@ export default function MockLandingPage() {
   }, [id]);
 
   if (error) return (
-    <div className="min-h-screen flex items-center justify-center bg-navy-900 text-white p-6">
-      <div className="text-center space-y-4 max-w-sm">
-        <div className="text-6xl">😕</div>
-        <h1 className="text-2xl font-bold">Exam not available</h1>
-        <p className="text-slate-400">{error}</p>
-      </div>
-    </div>
+    <ExamScreen>
+      <AuthCard bar="Mock exam">
+        <AuthHeading title="Exam not available">{error}</AuthHeading>
+        <Link href="/" className="keycap keycap-blue w-full">
+          Go to the home page
+        </Link>
+      </AuthCard>
+    </ExamScreen>
   );
 
   if (!exam) return (
-    <div className="min-h-screen flex items-center justify-center bg-navy-900">
-      <div className="w-8 h-8 border-2 border-brand-500 border-t-transparent rounded-full animate-spin" />
-    </div>
+    <ExamScreen>
+      <Loader className="h-64" />
+    </ExamScreen>
   );
 
   return (
-    <div className="min-h-screen bg-navy-900 text-white flex flex-col items-center justify-center p-6">
-      <div className="w-full max-w-lg space-y-6">
-        {/* Header */}
-        <div className="text-center space-y-3">
-          <div className="text-5xl">📝</div>
-          <h1 className="text-3xl font-bold">{exam.title}</h1>
-          {exam.description && <p className="text-slate-400">{exam.description}</p>}
-        </div>
+    <ExamScreen art>
+      <AuthCard bar="Mock exam">
+        <AuthHeading title={exam.title}>{exam.description}</AuthHeading>
 
-        {/* Stats */}
-        <div className="grid grid-cols-3 gap-3">
+        <dl className="grid grid-cols-3 gap-2 text-center">
           {[
-            { label: "Questions", value: exam.questionCount },
-            { label: "Duration", value: `${exam.durationMinutes} min` },
-            { label: "Max Attempts", value: "2" },
+            { label: "questions", value: exam.questionCount },
+            { label: "minutes", value: exam.durationMinutes },
+            { label: "attempts", value: 2 },
           ].map((s) => (
-            <div key={s.label} className="bg-white/5 rounded-2xl p-4 text-center">
-              <div className="text-2xl font-bold text-brand-300">{s.value}</div>
-              <div className="text-xs text-slate-400 mt-1">{s.label}</div>
+            <div key={s.label} className="flex flex-col-reverse rounded-xl bg-brand-50 px-2 py-3">
+              <dt className="text-sm text-slate-600">{s.label}</dt>
+              <dd className="font-display text-3xl font-extrabold tabular-nums">{s.value}</dd>
             </div>
           ))}
-        </div>
+        </dl>
 
-        {/* Time info */}
-        <div className="bg-white/5 rounded-2xl p-4 space-y-1.5 text-sm">
-          <div className="flex justify-between text-slate-300">
-            <span>Starts</span><span className="font-medium">{fmt(exam.startsAt)}</span>
+        <dl className="mt-5 space-y-1.5">
+          <div className="flex justify-between gap-4">
+            <dt className="text-slate-600">Starts</dt>
+            <dd className="text-right font-semibold">{fmt(exam.startsAt)}</dd>
           </div>
-          <div className="flex justify-between text-slate-300">
-            <span>Ends</span><span className="font-medium">{fmt(exam.endsAt)}</span>
+          <div className="flex justify-between gap-4">
+            <dt className="text-slate-600">Ends</dt>
+            <dd className="text-right font-semibold">{fmt(exam.endsAt)}</dd>
           </div>
-        </div>
+        </dl>
 
-        {/* Status / countdown */}
-        <div className="text-center">
+        <div className="my-6">
           {isOver ? (
-            <div className="text-slate-400">This exam has ended.</div>
+            <p className="rounded-xl bg-slate-100 px-4 py-3 font-semibold">This exam has ended.</p>
           ) : isLive ? (
-            <div className="space-y-1">
-              <div className="flex items-center justify-center gap-2 text-emerald-400">
-                <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Exam is LIVE
-              </div>
-              {endCountdown !== null && (
-                <p className="text-sm text-slate-400">Closes in {fmtCountdown(endCountdown)}</p>
-              )}
-            </div>
+            <p className="flex flex-wrap items-center justify-between gap-x-4 rounded-xl bg-mint-100 px-4 py-3 text-mint-900">
+              <strong>The exam is open</strong>
+              {endCountdown !== null && <span className="tabular-nums">Closes in {fmtCountdown(endCountdown)}</span>}
+            </p>
           ) : (
             countdown !== null && (
-              <div className="space-y-1">
-                <p className="text-sm text-slate-400 uppercase tracking-wider">Starts in</p>
-                <div className="text-4xl font-mono font-bold text-brand-300">{fmtCountdown(countdown)}</div>
-              </div>
+              <p className="flex flex-wrap items-baseline justify-between gap-x-4 rounded-xl bg-[#ffe9bf] px-4 py-3">
+                <span className="font-semibold">Starts in</span>
+                <span className="font-display text-3xl font-extrabold tabular-nums">{fmtCountdown(countdown)}</span>
+              </p>
             )
           )}
         </div>
 
-        {/* CTAs */}
-        {!isOver && (
-          <div className="space-y-3">
-            {hasToken ? (
-              <button
-                onClick={() => router.push(`/mock/${id}/subjects`)}
-                className="w-full py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-lg transition-colors"
-              >
-                Enter Exam
+        <div className="grid gap-2.5">
+          {!isOver &&
+            (hasToken ? (
+              <button type="button" onClick={() => router.push(`/mock/${id}/subjects`)} className="keycap keycap-blue">
+                Enter exam
               </button>
             ) : (
               <>
-                <Link href={`/mock/${id}/login`}
-                  className="block w-full py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-center text-lg transition-colors">
-                  Log In
+                <Link href={`/mock/${id}/login`} className="keycap keycap-blue">
+                  Log in
                 </Link>
-                <Link href={`/mock/${id}/register`}
-                  className="block w-full py-3 rounded-2xl border border-white/20 hover:bg-white/10 text-white font-medium text-center transition-colors">
+                <Link href={`/mock/${id}/register`} className="keycap keycap-gold">
                   Register (first time)
                 </Link>
               </>
-            )}
-            <Link href={`/mock/${id}/leaderboard`}
-              className="block text-center text-sm text-slate-400 hover:text-slate-200 transition-colors">
-              View Leaderboard →
-            </Link>
-          </div>
-        )}
-
-        {isOver && (
-          <Link href={`/mock/${id}/leaderboard`}
-            className="block w-full py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-medium text-center transition-colors">
-            View Final Leaderboard
+            ))}
+          <Link href={`/mock/${id}/leaderboard`} className={isOver ? "keycap keycap-blue" : `mt-2 text-center ${AUTH_LINK}`}>
+            {isOver ? "See the final leaderboard" : "See the leaderboard"}
           </Link>
-        )}
-
-        {hasToken && (
-          <button
-            onClick={() => {
-              localStorage.removeItem(`mock_token_${id}`);
-              setLoggedOut(true);
-            }}
-            className="block w-full text-center text-sm text-slate-500 hover:text-red-400 transition-colors"
-          >
-            Log out
-          </button>
-        )}
-      </div>
-    </div>
+          {hasToken && (
+            <button
+              type="button"
+              onClick={() => {
+                localStorage.removeItem(`mock_token_${id}`);
+                setLoggedOut(true);
+              }}
+              className="mt-1 justify-self-center text-sm font-semibold text-slate-600 underline underline-offset-4 hover:text-slate-900"
+            >
+              Log out
+            </button>
+          )}
+        </div>
+      </AuthCard>
+    </ExamScreen>
   );
 }

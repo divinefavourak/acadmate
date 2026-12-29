@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/client";
+import { AuthCard, AuthHeading, FormError } from "@/app/components/AuthCard";
+import { ExamScreen } from "@/app/components/ExamScreen";
+import Loader from "@/app/components/Loader";
 import { mockFetch } from "@/lib/api/mockClient";
 import { AWAY_GRACE_SECONDS } from "@/app/exam/hooks/useExamGuard";
 
@@ -17,11 +20,11 @@ interface SubjectOptions {
 }
 
 const RULES = [
-  { icon: "🖥️", text: "This exam runs in fullscreen. Exiting fullscreen counts as a violation." },
-  { icon: "🔄", text: `Leaving this page for ${AWAY_GRACE_SECONDS} seconds or more (another tab or app) counts as a strike. We try to keep your screen on; if your phone still dims, tap the screen now and then so it doesn't lock.` },
-  { icon: "⚠️", text: "You have 2 strikes. Exhausting them auto-submits your exam immediately." },
-  { icon: "🚫", text: "Copying, cutting, and right-clicking are disabled during the exam." },
-  { icon: "⏱️", text: "The timer starts the moment you click Begin. It does not pause." },
+  "This exam runs in fullscreen. Exiting fullscreen counts as a violation.",
+  `Leaving this page for ${AWAY_GRACE_SECONDS} seconds or more (another tab or app) counts as a strike. We try to keep your screen on; if your phone still dims, tap the screen now and then so it doesn't lock.`,
+  "You have 2 strikes. Exhausting them auto-submits your exam immediately.",
+  "Copying, cutting, and right-clicking are disabled during the exam.",
+  "The timer starts the moment you click Begin. It does not pause.",
 ];
 
 export default function MockSubjectsPage() {
@@ -104,122 +107,105 @@ export default function MockSubjectsPage() {
   }
 
   if (loading) return (
-    <div className="min-h-screen flex items-center justify-center bg-navy-900">
-      <div className="w-8 h-8 border-2 border-brand-500 border-t-transparent rounded-full animate-spin" />
-    </div>
+    <ExamScreen>
+      <Loader className="h-64" />
+    </ExamScreen>
   );
 
   return (
-    <div className="min-h-screen bg-navy-900 text-white flex flex-col items-center justify-center p-6">
-      <div className="w-full max-w-lg space-y-6">
-        <div className="text-center space-y-2">
-          <div className="text-4xl">📝</div>
-          <h1 className="text-2xl font-bold">{isRetake ? "Ready for your retake?" : "Choose your subjects"}</h1>
-          <p className="text-sm text-slate-400">
-            {isRetake ? (
-              "You'll retake the exam with the same subjects as your first attempt."
-            ) : (
-              <>
-                English, Mathematics and General Knowledge are compulsory.{" "}
-                {options && options.electives.length > 2
-                  ? `Pick ${options.minElectives === options.maxElectives ? options.minElectives : `${options.minElectives}–${options.maxElectives}`} electives.`
-                  : "Your electives are included automatically."}
-              </>
-            )}
+    <ExamScreen>
+      <AuthCard bar="Mock exam" wide>
+        <AuthHeading title={isRetake ? "Ready for your retake?" : "Choose your subjects"}>
+          {isRetake ? (
+            "You'll retake the exam with the same subjects as your first attempt."
+          ) : (
+            <>
+              English, Mathematics and General Knowledge are compulsory.{" "}
+              {options && options.electives.length > 2
+                ? `Pick ${options.minElectives === options.maxElectives ? options.minElectives : `${options.minElectives} to ${options.maxElectives}`} electives.`
+                : "Your electives are included automatically."}
+            </>
+          )}
+        </AuthHeading>
+
+        <div className="space-y-6">
+          {options && options.compulsory.length > 0 && <SubjectList title="Compulsory" subjects={options.compulsory} />}
+
+          {/* Retake: show the reused electives as locked */}
+          {options && isRetake && (options.previousElectives?.length ?? 0) > 0 && (
+            <SubjectList title="Your electives" subjects={options.previousElectives!} />
+          )}
+
+          {options && !isRetake && options.electives.length > 0 && (
+            <div>
+              <div className="flex items-baseline justify-between">
+                <h2 className="font-semibold">{fixedElectives ? "Electives (included)" : "Electives"}</h2>
+                {!fixedElectives && (
+                  <span className="text-sm tabular-nums text-slate-600">
+                    {selected.length} of {options.maxElectives} picked
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {options.electives.map((s) => {
+                  const isSelected = selected.includes(s);
+                  const isDisabled = fixedElectives || (!isSelected && selected.length >= options.maxElectives);
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => toggle(s)}
+                      disabled={isDisabled && !isSelected}
+                      aria-pressed={isSelected}
+                      className={`flex items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-left font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50 ${
+                        isSelected ? "border-brand-600 bg-brand-50" : "border-slate-300 enabled:hover:border-brand-600"
+                      }`}
+                    >
+                      <span aria-hidden className={`bubble size-5 text-brand-600 ${isSelected ? "bubble-on" : ""}`} />
+                      {s}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="rounded-xl bg-[#fff3da] p-4 sm:p-5">
+            <h2 className="font-semibold">Before you begin</h2>
+            <ul className="mt-2 list-disc space-y-1.5 pl-5 marker:text-[#b9760a]">
+              {RULES.map((rule) => (
+                <li key={rule}>{rule}</li>
+              ))}
+            </ul>
+          </div>
+
+          {error && <FormError>{error}</FormError>}
+
+          <button type="button" onClick={handleBegin} disabled={!canBegin || starting} className="keycap keycap-blue w-full">
+            {starting ? "Starting…" : "I understand. Begin exam"}
+          </button>
+          <p className="text-center text-sm text-slate-600">
+            By starting, you agree to complete this exam honestly without assistance.
           </p>
         </div>
+      </AuthCard>
+    </ExamScreen>
+  );
+}
 
-        {/* Compulsory subjects */}
-        {options && options.compulsory.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs uppercase tracking-wider text-slate-500">Compulsory</p>
-            <div className="flex flex-wrap gap-2">
-              {options.compulsory.map((s) => (
-                <span key={s} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium bg-brand-600/20 border border-brand-500/40 text-brand-200">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-                  {s}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Retake: show the reused electives as locked */}
-        {options && isRetake && (options.previousElectives?.length ?? 0) > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs uppercase tracking-wider text-slate-500">Your electives</p>
-            <div className="flex flex-wrap gap-2">
-              {options.previousElectives!.map((s) => (
-                <span key={s} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium bg-brand-600/20 border border-brand-500/40 text-brand-200">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-                  {s}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Elective picker */}
-        {options && !isRetake && options.electives.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs uppercase tracking-wider text-slate-500">
-                {fixedElectives ? "Electives (included)" : "Electives"}
-              </p>
-              {!fixedElectives && (
-                <span className="text-xs text-slate-400">{selected.length}/{options.maxElectives} picked</span>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {options.electives.map((s) => {
-                const isSelected = selected.includes(s);
-                const isDisabled = fixedElectives || (!isSelected && selected.length >= options.maxElectives);
-                return (
-                  <button
-                    key={s}
-                    onClick={() => toggle(s)}
-                    disabled={isDisabled && !isSelected}
-                    className={`px-3 py-2.5 rounded-xl border-2 text-sm font-medium text-left transition-all disabled:opacity-40 ${
-                      isSelected
-                        ? "border-brand-500 bg-brand-600/20 text-brand-200"
-                        : "border-white/10 hover:border-white/25 text-slate-300"
-                    }`}
-                  >
-                    {s}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Rules */}
-        <div className="rounded-2xl bg-white/5 p-5 space-y-3">
-          <h2 className="font-semibold text-sm">Before you begin</h2>
-          <ul className="space-y-2.5">
-            {RULES.map((rule, i) => (
-              <li key={i} className="flex items-start gap-3 text-sm text-slate-300">
-                <span className="text-base leading-5 shrink-0">{rule.icon}</span>
-                <span>{rule.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {error && <p className="text-sm text-red-400 text-center">{error}</p>}
-
-        <button
-          onClick={handleBegin}
-          disabled={!canBegin || starting}
-          className="w-full py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {starting ? "Starting…" : "I understand — Begin Exam"}
-        </button>
-
-        <p className="text-center text-xs text-slate-500">
-          By starting, you agree to complete this exam honestly without assistance.
-        </p>
-      </div>
+/** Subjects that can't be changed, each with its bubble shaded. */
+function SubjectList({ title, subjects }: { title: string; subjects: string[] }) {
+  return (
+    <div>
+      <h2 className="font-semibold">{title}</h2>
+      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+        {subjects.map((s) => (
+          <li key={s} className="flex items-center gap-2">
+            <span aria-hidden className="bubble bubble-on size-5 text-brand-600" />
+            {s}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

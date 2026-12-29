@@ -1,0 +1,97 @@
+/* The landing page's 3D shelf and score bars (HomeLandingContent). */
+
+/* The 3D past-paper booklets. --d runs from -1 to 1 across the shelf. */
+.book {
+  --thick: 26px;
+  transform-style: preserve-3d;
+  transform: rotateY(calc(24deg - var(--d, 0) * 34deg)) rotateX(3deg);
+  transition: transform 0.35s ease-out;
+}
+.book:hover,
+.book:focus-visible {
+  transform: rotateY(14deg) rotateX(3deg) translateY(-10px);
+}
+.book > * {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px 12px 12px 4px;
+}
+.book-back {
+  background: var(--spine);
+  transform: translateZ(calc(var(--thick) * -1));
+  box-shadow: 24px 30px 50px rgba(4, 44, 35, 0.35);
+}
+.book-spine {
+  right: auto !important;
+  width: var(--thick);
+  border-radius: 0 !important;
+  background: var(--spine);
+  transform-origin: left;
+  transform: rotateY(90deg);
+}
+.book-pages {
+  inset: 5px 6px 5px 0 !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-left: 1.75rem;
+  background: #fff;
+  transform: translateZ(-3px);
+  box-shadow: 1px 0 0 #dbe4ec, 2px 0 0 #fff, 3px 0 0 #dbe4ec, 4px 0 0 #fff, 5px 0 0 #dbe4ec;
+}
+.book-cover {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.18), transparent 7%), var(--cover);
+  transform-origin: left;
+  transition: transform 0.5s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+/* Nothing printed on the inside of the cover. */
+.book-cover {
+  transform-style: preserve-3d;
+}
+.book-cover > * {
+  backface-visibility: hidden;
+}
+.book:hover .book-cover,
+.book:focus-visible .book-cover {
+  transform: rotateY(-112deg);
+}
+
+/* The 3D score bars: a front, a side and a top, growing with --p. */
+.bar {
+  --grow: clamp(0, calc((var(--p) - var(--delay)) / 0.55), 1);
+  position: relative;
+  height: calc(var(--score) * var(--grow) * 1%);
+  transform-style: preserve-3d;
+  transform: rotateX(-14deg) rotateY(-28deg);
+  background: var(--front);
+}
+.bar::before,
+.bar::after {
+  content: "";
+  position: absolute;
+}
+.bar::before {
+  top: 0;
+  left: 100%;
+  width: 34px;
+  height: 100%;
+  background: var(--side);
+  transform-origin: left;
+  transform: rotateY(90deg);
+}
+.bar::after {
+  left: 0;
+  bottom: 100%;
+  width: 100%;
+  height: 34px;
+  background: var(--top);
+  transform-origin: bottom;
+  transform: rotateX(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book,
+  .book-cover {
+    transition: none;
+  }
+}

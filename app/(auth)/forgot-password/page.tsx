@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { apiClient, ApiError } from "@/lib/api/client";
-import { scaleIn } from "@/lib/motion";
+import { AUTH_LINK, AuthCard, AuthHeading, Field, FormError } from "@/app/components/AuthCard";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -32,70 +31,53 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <motion.div
-      variants={scaleIn}
-      initial="hidden"
-      animate="visible"
-      className="glass-panel w-full max-w-md p-8 rounded-3xl"
-    >
+    <AuthCard bar="Reset password">
       {sent ? (
-        <div className="text-center space-y-4">
-          <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mx-auto">
-            <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-400"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+        <div className="space-y-4">
+          <div className="w-16 h-16 rounded-full bg-mint-100 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-mint-700"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
           </div>
-          <h1 className="text-2xl font-bold">Check your inbox</h1>
-          <p className="text-slate-400 text-sm">
+          <h1 className="font-display text-4xl font-extrabold tracking-tight">Check your inbox</h1>
+          <p className="text-slate-600">
             If <strong>{email}</strong> is registered, we sent a reset link. It expires in 1 hour.
           </p>
-          <Link href="/login" className="text-brand-500 text-sm font-semibold hover:text-brand-400 transition-colors">
+          <Link href="/login" className={AUTH_LINK}>
             ← Back to sign in
           </Link>
         </div>
       ) : (
         <>
-          <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold mb-2">Forgot Password?</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-sm">
-              Enter your email and we&apos;ll send a reset link.
-            </p>
-          </div>
+          <AuthHeading title="Forgot it?">Enter your email and we’ll send you a link to set a new password.</AuthHeading>
 
           <form className="space-y-5" onSubmit={handleSubmit}>
-            {error && (
-              <div className="px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm">
-                {error}
-              </div>
-            )}
+            {error && <FormError>{error}</FormError>}
 
-            <div className="space-y-1">
-              <label className="text-sm font-medium ml-1">Email Address</label>
-              <input
-                type="email"
-                placeholder="jambite@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="w-full px-4 py-3 rounded-xl bg-white/50 dark:bg-black/50 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/50 transition-all"
-              />
-            </div>
+            <Field
+          label="Email Address"
+          type="email"
+          placeholder="jambite@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
 
             <button
               type="submit"
               disabled={loading}
-              className="btn-primary w-full block text-center disabled:opacity-60 disabled:cursor-not-allowed"
+              className="keycap keycap-blue w-full"
             >
-              {loading ? "Sending…" : "Send Reset Link"}
+              {loading ? "Sending…" : "Send the link"}
             </button>
           </form>
 
-          <p className="text-center text-sm text-slate-500 dark:text-slate-400 mt-6">
+          <p className="mt-6 text-center text-slate-600">
             Remembered it?{" "}
-            <Link href="/login" className="text-brand-500 font-semibold hover:text-brand-600 transition-colors">
+            <Link href="/login" className={AUTH_LINK}>
               Sign in
             </Link>
           </p>
         </>
       )}
-    </motion.div>
+    </AuthCard>
   );
 }
