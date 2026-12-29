@@ -10,7 +10,11 @@ import "@/app/components/site.css";
  */
 export function ExamScreen({ art = false, children }: { art?: boolean; children: React.ReactNode }) {
   return (
-    <StageProvider className={`${display.variable} relative isolate min-h-svh overflow-hidden bg-brand-600 text-white`}>
+    // The stage looks for objects once, when it mounts. The key starts it again if the art arrives later.
+    <StageProvider
+      key={art ? "art" : "plain"}
+      className={`${display.variable} relative isolate min-h-svh overflow-hidden bg-brand-600 text-white`}
+    >
       <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(60rem_44rem_at_25%_55%,#4fadf9,transparent_70%)] opacity-70" />
       <div className="mx-auto flex min-h-svh w-full max-w-6xl flex-col px-4 pb-14 pt-5 md:px-6">
         <BrandLink tone="dark" className="self-start text-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white" />

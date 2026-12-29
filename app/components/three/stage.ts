@@ -228,6 +228,10 @@ export function mountStage(canvas: HTMLCanvasElement, root: HTMLElement, trail: 
   const resizing = new ResizeObserver(measure);
   resizing.observe(canvas);
   resizing.observe(root);
+  // A box around an object can also grow without changing the page's height, as when the next question is longer.
+  for (const { element } of items) {
+    for (let box = element.parentElement; box && box !== root; box = box.parentElement) resizing.observe(box);
+  }
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   root.addEventListener("click", onClick);
   renderer.setAnimationLoop((now) => {

@@ -34,7 +34,7 @@ export function SiteHeader({ active, over = false }: { active?: NavKey; over?: b
       <div className="pointer-events-auto relative mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 rounded-[1.4rem] bg-white pl-3 pr-3 text-navy-900 shadow-[0_5px_0_#c3d9ec,0_18px_30px_-12px_rgba(4,16,32,0.45)] dark:bg-[#17304b] dark:text-white dark:shadow-[0_5px_0_#050c15,0_18px_30px_-12px_rgba(0,0,0,0.7)] md:pl-4">
         <BrandLink className="text-xl md:text-2xl" />
 
-        <nav className="hidden items-center gap-7 font-display text-[1.05rem] font-bold md:flex" aria-label="Main navigation">
+        <nav className="hidden items-center gap-7 font-display text-[1.05rem] font-bold lg:flex" aria-label="Main navigation">
           {NAV.map((item) => (
             <Link
               key={item.key}
@@ -49,15 +49,15 @@ export function SiteHeader({ active, over = false }: { active?: NavKey; over?: b
         </nav>
 
         <div className="flex items-center gap-1.5 sm:gap-2.5">
-          <ThemeToggle className="hidden rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-white/10 md:block" />
-          <Link href="/login" className="hidden px-1.5 py-2 font-display text-[1.05rem] font-bold underline-offset-4 hover:underline lg:block">
+          <ThemeToggle className="hidden rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-white/10 lg:block" />
+          <Link href="/login" className="hidden whitespace-nowrap px-1.5 py-2 font-display text-[1.05rem] font-bold underline-offset-4 hover:underline md:block">
             Sign in
           </Link>
           <Link href="/register" className="keycap keycap-gold keycap-small whitespace-nowrap">
             Get started
           </Link>
 
-          <details className="group md:hidden">
+          <details className="group lg:hidden">
             <summary
               className="flex size-11 cursor-pointer list-none items-center justify-center rounded-xl bg-navy-900 text-white dark:bg-white dark:text-navy-900 [&::-webkit-details-marker]:hidden"
               aria-label="Menu"
@@ -67,7 +67,7 @@ export function SiteHeader({ active, over = false }: { active?: NavKey; over?: b
             </summary>
             <nav
               aria-label="Main navigation"
-              className="absolute inset-x-0 top-full mt-4 flex flex-col rounded-[1.8rem] bg-navy-900 p-5 text-white shadow-[0_6px_0_#050c15,0_40px_60px_-20px_rgba(4,16,32,0.8)] dark:bg-brand-600 dark:shadow-[0_6px_0_#074a8a,0_40px_60px_-20px_rgba(0,0,0,0.8)]"
+              className="absolute inset-x-0 top-full mt-4 flex max-h-[calc(100dvh-7rem)] flex-col overflow-y-auto overscroll-contain [scrollbar-color:#ffffff66_transparent] [scrollbar-width:thin] rounded-[1.8rem] bg-navy-900 p-5 text-white shadow-[0_6px_0_#050c15,0_40px_60px_-20px_rgba(4,16,32,0.8)] dark:bg-brand-600 dark:shadow-[0_6px_0_#074a8a,0_40px_60px_-20px_rgba(0,0,0,0.8)]"
             >
               {NAV.map((item, i) => (
                 <Link

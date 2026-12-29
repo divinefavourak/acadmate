@@ -149,7 +149,7 @@ export default function HomeLandingContent({
               </Link>
             </Plan>
             <Plan name="Premium" price="One payment" features={PREMIUM} className="bg-navy-900 text-white">
-              <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="keycap">
+              <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="keycap [--focus:white]">
                 Ask the price on WhatsApp
               </a>
             </Plan>
