@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createComment, deleteComment, editComment, getViewer, listComments } from "@/features/blog/api";
 import type { BlogReply, BlogThread, Viewer } from "@/features/blog/types";
+import { CommentAvatar } from "./CommentAvatar";
 import { CommentForm } from "./CommentForm";
 import { CommentItem } from "./CommentItem";
 
@@ -143,39 +144,58 @@ export function CommentSection({ slug }: { slug: string }) {
   const loginHref = `/login?callbackUrl=${encodeURIComponent(`/blog/${slug}#comments`)}`;
 
   return (
-    <section id="comments" aria-labelledby="comments-heading" className="mt-12 scroll-mt-28 space-y-6">
-      <h2 id="comments-heading" className="text-xl font-bold tracking-tight">
-        Comments{threads && total > 0 ? ` (${total})` : ""}
+    <section id="comments" aria-labelledby="comments-heading" className="mt-16 scroll-mt-28 space-y-7">
+      <h2 id="comments-heading" className="flex items-center gap-3 font-display text-3xl font-bold tracking-tight">
+        Comments
+        {threads && total > 0 && (
+          <span className="rounded-full bg-amber-400 px-3 py-0.5 text-lg tabular-nums text-navy-900">{total}</span>
+        )}
       </h2>
 
       {viewer === null && (
-        <p className="rounded-2xl border border-slate-200 dark:border-white/10 p-5 text-sm text-slate-600 dark:text-slate-400">
-          <Link href={loginHref} className="font-semibold text-brand-600 dark:text-brand-400 hover:underline">
-            Sign in
-          </Link>{" "}
-          to comment. It’s free.
-        </p>
+        <div className="flex flex-col items-start justify-between gap-4 rounded-3xl bg-navy-900 px-6 py-5 text-white dark:bg-white/[0.07] sm:flex-row sm:items-center">
+          <p className="text-lg font-semibold leading-snug">Got a question or a tip? Add it to the discussion.</p>
+          <Link href={loginHref} className="keycap keycap-small keycap-gold shrink-0 [--focus:white]">
+            Sign in to comment
+          </Link>
+        </div>
       )}
       {viewer && threads && (
-        <CommentForm label="Write a comment" submitLabel="Post comment" onSubmit={(body) => handleCreate(body)} />
+        <div className="flex items-start gap-3">
+          <CommentAvatar id={viewer.id} name={viewer.name} avatarConfig={viewer.studentProfile?.avatarConfig} />
+          <CommentForm
+            label="Ask a question or share a tip"
+            submitLabel="Post comment"
+            onSubmit={(body) => handleCreate(body)}
+          />
+        </div>
       )}
 
       {!threads && !failed && (
-        <p role="status" className="text-sm text-slate-500 dark:text-slate-400">
-          Loading comments…
-        </p>
+        <div role="status" aria-label="Loading comments" className="space-y-6 motion-safe:animate-pulse">
+          {["w-3/4", "w-1/2"].map((width) => (
+            <div key={width} className="flex gap-3">
+              <div className="h-10 w-10 rounded-full bg-slate-200 dark:bg-white/10" />
+              <div className={`h-20 rounded-2xl rounded-tl-sm bg-slate-100 dark:bg-white/[0.07] ${width}`} />
+            </div>
+          ))}
+        </div>
       )}
 
       {threads?.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">No comments yet. Be the first.</p>
+        <p className="rounded-3xl border-2 border-dashed border-slate-200 dark:border-white/15 px-6 py-10 text-center">
+          <span className="block font-display text-xl font-bold">No comments yet</span>
+          <span className="mt-1 block text-slate-600 dark:text-slate-400">Yours could start the discussion.</span>
+        </p>
       )}
 
       {threads && threads.length > 0 && (
-        <ul className="space-y-6">
+        <ul className="space-y-8">
           {threads.map((thread) => (
-            <li key={thread.id} className="space-y-4">
+            <li key={thread.id}>
               <CommentItem
                 comment={thread}
+                hasReplies={thread.replies.length > 0}
                 highlighted={thread.id === linkedId}
                 viewer={viewer ?? null}
                 onReply={(body) => handleCreate(body, thread.id)}
@@ -183,9 +203,9 @@ export function CommentSection({ slug }: { slug: string }) {
                 onDelete={() => handleDelete(thread.id)}
               />
               {thread.replies.length > 0 && (
-                <ul className="ml-4 space-y-4 border-l-2 border-slate-200 dark:border-white/10 pl-4 sm:ml-12">
+                <ul className="reply-thread ml-[19px]">
                   {thread.replies.map((reply) => (
-                    <li key={reply.id}>
+                    <li key={reply.id} className="relative pl-7 pt-5 sm:pl-[33px]">
                       <CommentItem
                         comment={reply}
                         highlighted={reply.id === linkedId}
@@ -227,7 +247,7 @@ export function CommentSection({ slug }: { slug: string }) {
           type="button"
           onClick={loadMore}
           disabled={loadingMore}
-          className="w-full rounded-xl border border-slate-200 dark:border-white/10 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+          className="keycap keycap-small mx-auto flex"
         >
           {loadingMore ? "Loading…" : "Load more comments"}
         </button>

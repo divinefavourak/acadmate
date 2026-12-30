@@ -5,13 +5,21 @@ export interface ReactionSummary {
   mine: ReactionType | null;
 }
 
+export interface CommentAuthor {
+  id: string;
+  name: string | null;
+  /** Acadmate staff. */
+  isTeam: boolean;
+  avatarConfig: Record<string, unknown> | null;
+}
+
 export interface BlogReply {
   id: string;
   parentId: string | null;
   deleted: boolean;
   /** null once deleted, like author. */
   body: string | null;
-  author: { id: string; name: string | null } | null;
+  author: CommentAuthor | null;
   editedAt: string | null;
   createdAt: string;
   reactions: ReactionSummary;
@@ -55,5 +63,7 @@ export interface AdminComment {
 /** The signed-in reader, or null for a guest. */
 export interface Viewer {
   id: string;
+  name: string | null;
   role: string;
+  studentProfile: { avatarConfig: Record<string, unknown> | null } | null;
 }

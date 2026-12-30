@@ -47,12 +47,22 @@ interface AdminBlogListItem {
   notifiedAt: string | null;
   updatedAt: string;
   viewCount: number;
+  /** On the post and on its comments. */
+  reactionCount: number;
+  commentCount: number;
   author: { name: string | null } | null;
+}
+
+interface BlogTotals {
+  views: number;
+  reactions: number;
+  comments: number;
 }
 
 interface AdminBlogListResponse {
   posts: AdminBlogListItem[];
   total: number;
+  totals: BlogTotals;
 }
 
 function formatDate(iso: string) {
@@ -61,6 +71,7 @@ function formatDate(iso: string) {
 
 export default function AdminBlogListPage() {
   const [posts, setPosts] = useState<AdminBlogListItem[]>([]);
+  const [totals, setTotals] = useState<BlogTotals | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
@@ -70,7 +81,10 @@ export default function AdminBlogListPage() {
     setLoading(true);
     setError("");
     apiClient<AdminBlogListResponse>("/api/admin/blog?limit=50")
-      .then((data) => setPosts(data.posts))
+      .then((data) => {
+        setPosts(data.posts);
+        setTotals(data.totals);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load posts."))
       .finally(() => setLoading(false));
   }
@@ -175,6 +189,22 @@ export default function AdminBlogListPage() {
         </div>
       </div>
 
+      {totals && (
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            { label: "Interactions", value: totals.reactions + totals.comments },
+            { label: "Reactions", value: totals.reactions },
+            { label: "Comments", value: totals.comments },
+            { label: "Views", value: totals.views },
+          ].map(({ label, value }) => (
+            <div key={label} className="glass-panel rounded-2xl p-4">
+              <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+              <dd className="mt-1 text-2xl font-bold tabular-nums">{value.toLocaleString()}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
       {error && (
         <div className="px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-300 text-sm">
           {error}
@@ -239,6 +269,7 @@ export default function AdminBlogListPage() {
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                   <span><span className="text-slate-400 dark:text-slate-600">Category · </span>{categoryLabel(p.category)}</span>
                   <span><span className="text-slate-400 dark:text-slate-600">Views · </span>{p.viewCount.toLocaleString()}</span>
+                  <span><span className="text-slate-400 dark:text-slate-600">Interactions · </span>{(p.reactionCount + p.commentCount).toLocaleString()} ({p.reactionCount.toLocaleString()} {p.reactionCount === 1 ? "reaction" : "reactions"}, {p.commentCount.toLocaleString()} {p.commentCount === 1 ? "comment" : "comments"})</span>
                   <span><span className="text-slate-400 dark:text-slate-600">Updated · </span>{formatDate(p.updatedAt)}</span>
                   {p.notifiedAt && (
                     <span><span className="text-slate-400 dark:text-slate-600">Last emailed · </span>{formatDate(p.notifiedAt)}</span>

@@ -53,7 +53,7 @@ const COMMENT_SELECT = {
   editedAt: true,
   deletedAt: true,
   createdAt: true,
-  author: { select: { id: true, name: true } },
+  author: { select: { id: true, name: true, role: true, studentProfile: { select: { avatarConfig: true } } } },
 } satisfies Prisma.BlogCommentSelect;
 
 const THREAD_SELECT = {
@@ -425,7 +425,7 @@ export class BlogInteractionsService {
 
   /** What the public sees. A deleted comment keeps its place but not its words or author. */
   private present(comment: CommentRow, reactions: ReactionSummary = { counts: emptyCounts(), mine: null }) {
-    const { deletedAt, ...rest } = comment;
+    const { deletedAt, author, ...rest } = comment;
     if (deletedAt) {
       return {
         ...rest,
@@ -436,6 +436,17 @@ export class BlogInteractionsService {
         reactions: { counts: emptyCounts(), mine: null },
       };
     }
-    return { ...rest, deleted: false, reactions };
+    return {
+      ...rest,
+      deleted: false,
+      reactions,
+      author: {
+        id: author.id,
+        name: author.name,
+        isTeam: author.role === 'ADMIN',
+        // The cartoon avatar only. An uploaded photo stays off this public page.
+        avatarConfig: author.studentProfile?.avatarConfig ?? null,
+      },
+    };
   }
 }

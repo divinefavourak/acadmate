@@ -8,7 +8,7 @@ const VISITOR = '5f0c2f0e-7d0a-4a53-9a5e-0d6a3c1b2e4f';
 const ADA = { id: 'ada', role: 'STUDENT' };
 const COMMENT = {
   id: 'c1', parentId: null, body: 'hello', editedAt: null, deletedAt: null, createdAt: new Date(),
-  author: { id: 'ada', name: 'Ada' },
+  author: { id: 'ada', name: 'Ada', role: 'STUDENT', studentProfile: { avatarConfig: { sex: 'woman' } } },
 };
 
 function setup() {
@@ -171,6 +171,17 @@ describe('comments', () => {
 
     expect((await service.listComments('post', { ...page, focus: 'c1' }, {})).focused).toBeNull();
     expect((await service.listComments('post', { ...page, focus: 'old' }, {})).focused).toMatchObject({ id: 'old' });
+  });
+
+  it('shows a commenter’s name and avatar, and marks the team, but never their role', async () => {
+    const { service, prisma } = setup();
+    const boss = { id: 'boss', name: 'Boss', role: 'ADMIN', studentProfile: null };
+    prisma.blogComment.findMany.mockResolvedValue([
+      { ...COMMENT, replies: [{ ...COMMENT, id: 'c2', author: boss }] },
+    ]);
+    const [thread] = (await service.listComments('post', { limit: 20 }, {})).comments;
+    expect(thread.author).toEqual({ id: 'ada', name: 'Ada', isTeam: false, avatarConfig: { sex: 'woman' } });
+    expect(thread.replies[0].author).toEqual({ id: 'boss', name: 'Boss', isTeam: true, avatarConfig: null });
   });
 
   it('hands back a cursor only when there is another page, and continues after it', async () => {
