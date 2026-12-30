@@ -18,7 +18,8 @@ class VisitorQuery {
 
 class ListCommentsQuery extends VisitorQuery {
   @IsOptional() @IsInt() @Min(1) @Max(50) @Type(() => Number) limit?: number = 20;
-  @IsOptional() @IsInt() @Min(0) @Type(() => Number) offset?: number = 0;
+  /** `nextCursor` from the page before. */
+  @IsOptional() @IsString() @MaxLength(100) cursor?: string;
   /** A comment to include even when it isn't on this page. */
   @IsOptional() @IsString() @MaxLength(64) focus?: string;
 }
@@ -108,7 +109,7 @@ export class BlogInteractionsController {
   ) {
     return this.interactions.listComments(
       slug,
-      { limit: query.limit ?? 20, offset: query.offset ?? 0, focus: query.focus },
+      { limit: query.limit ?? 20, cursor: query.cursor, focus: query.focus },
       { userId: user?.id, visitorId: query.visitorId },
     );
   }

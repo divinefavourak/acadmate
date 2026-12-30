@@ -31,6 +31,8 @@ export function CommentItem({
 }) {
   const [mode, setMode] = useState<"view" | "reply" | "edit" | "confirm-delete" | "report">("view");
   const [reported, setReported] = useState(false);
+  // Kept here because editing unmounts the reaction bar.
+  const [reactions, setReactions] = useState(comment.reactions);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
@@ -98,8 +100,12 @@ export function CommentItem({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <ReactionBar
                 compact
-                initial={comment.reactions}
-                save={(type) => setCommentReaction(comment.id, type)}
+                initial={reactions}
+                save={async (type) => {
+                  const saved = await setCommentReaction(comment.id, type);
+                  setReactions(saved);
+                  return saved;
+                }}
                 label="React to this comment"
               />
               {mode === "confirm-delete" ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Loader from "@/app/components/Loader";
@@ -36,16 +36,25 @@ function CommentList({ filter }: { filter: Filter }) {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const latest = useRef(0); // only the newest request may change the page
+
   const load = useCallback(
-    (at: number) =>
-      listAllComments({ limit: PAGE_SIZE, offset: at, filter })
+    (at: number) => {
+      const request = ++latest.current;
+      return listAllComments({ limit: PAGE_SIZE, offset: at, filter })
         .then((data) => {
+          if (request !== latest.current) return;
+          setError("");
           setComments(data.comments);
           setTotal(data.total);
           setOffset(at);
         })
-        .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load comments."))
-        .finally(() => setLoading(false)),
+        .catch((err) => {
+          if (request !== latest.current) return;
+          setError(err instanceof ApiError ? err.message : "Could not load comments.");
+        })
+        .finally(() => setLoading(false));
+    },
     [filter],
   );
 

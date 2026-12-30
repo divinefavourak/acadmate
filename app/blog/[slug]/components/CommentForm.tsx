@@ -52,6 +52,7 @@ export function CommentForm({
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
+        readOnly={saving} // text typed now would be cleared once the save finishes
         placeholder={label}
         aria-label={label}
         rows={3}

@@ -65,12 +65,12 @@ export function setCommentReaction(id: string, type: ReactionType | null) {
 
 export function listComments(
   slug: string,
-  page: { limit: number; offset: number; focus?: string | null },
+  page: { limit: number; cursor?: string; focus?: string | null },
 ): Promise<CommentListResponse> {
   return blogClient(
     `${post(slug)}/comments${withVisitor({
       limit: String(page.limit),
-      offset: String(page.offset),
+      ...(page.cursor ? { cursor: page.cursor } : {}),
       ...(page.focus ? { focus: page.focus } : {}),
     })}`,
   );
