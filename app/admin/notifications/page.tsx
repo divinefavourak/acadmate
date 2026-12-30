@@ -12,6 +12,7 @@ interface Notification {
   read: boolean;
   createdAt: string;
   questionId: string | null;
+  url: string | null;
   triggeredBy: { name: string | null; email: string } | null;
 }
 
@@ -26,10 +27,12 @@ function timeAgo(iso: string) {
 }
 
 function typeIcon(type: string) {
-  if (type === "QUESTION_FLAGGED") return { icon: "🚩", label: "Flagged by student", color: "text-red-400 bg-red-900/20 border-red-800/40" };
-  if (type === "NO_CORRECT_ANSWER") return { icon: "⚠️", label: "No correct answer", color: "text-amber-400 bg-amber-900/20 border-amber-800/40" };
-  if (type === "TOO_MANY_OPTIONS") return { icon: "⚠️", label: "Too many options", color: "text-amber-400 bg-amber-900/20 border-amber-800/40" };
-  return { icon: "ℹ️", label: type, color: "text-slate-400 bg-slate-800/40 border-slate-700" };
+  if (type === "QUESTION_FLAGGED") return { icon: "🚩", label: "Flagged by student", color: "text-red-600 dark:text-red-400 bg-red-500/10 dark:bg-red-900/20 border-red-500/30 dark:border-red-800/40" };
+  if (type === "NO_CORRECT_ANSWER") return { icon: "⚠️", label: "No correct answer", color: "text-amber-700 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-900/20 border-amber-500/30 dark:border-amber-800/40" };
+  if (type === "TOO_MANY_OPTIONS") return { icon: "⚠️", label: "Too many options", color: "text-amber-700 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-900/20 border-amber-500/30 dark:border-amber-800/40" };
+  if (type === "BLOG_COMMENT") return { icon: "💬", label: "New comment", color: "text-brand-700 dark:text-brand-300 bg-brand-500/10 border-brand-500/30" };
+  if (type === "BLOG_COMMENT_REPORTED") return { icon: "🚩", label: "Comment reported", color: "text-red-600 dark:text-red-400 bg-red-500/10 dark:bg-red-900/20 border-red-500/30 dark:border-red-800/40" };
+  return { icon: "ℹ️", label: type, color: "text-slate-600 dark:text-slate-400 bg-slate-500/10 dark:bg-slate-800/40 border-slate-300 dark:border-slate-700" };
 }
 
 export default function AdminNotificationsPage() {
@@ -69,6 +72,8 @@ export default function AdminNotificationsPage() {
   function handleClick(n: Notification) {
     if (n.questionId) {
       router.push(`/admin/questions?flagged=true&highlight=${n.questionId}`);
+    } else if (n.url) {
+      router.push(n.url);
     }
   }
 
@@ -81,7 +86,7 @@ export default function AdminNotificationsPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight mb-1">Notifications</h1>
           <p className="text-slate-500 dark:text-slate-400 text-sm">
-            Question issues flagged by students or detected automatically.
+            Flagged questions, problems found automatically, and blog comments.
           </p>
         </div>
         {unreadCount > 0 && (
@@ -123,7 +128,7 @@ export default function AdminNotificationsPage() {
           <p className="text-2xl">🔔</p>
           <p className="font-semibold">{filter === "unread" ? "All caught up!" : "No notifications yet"}</p>
           <p className="text-sm text-slate-500">
-            {filter === "unread" ? "No unread notifications." : "Notifications appear here when students flag questions or issues are detected."}
+            {filter === "unread" ? "No unread notifications." : "Flagged questions, detected problems and blog comments appear here."}
           </p>
         </div>
       ) : (
@@ -135,10 +140,10 @@ export default function AdminNotificationsPage() {
                 key={n.id}
                 onClick={() => handleClick(n)}
                 className={`w-full text-left p-4 rounded-xl border transition-all hover:scale-[1.005] ${
-                  n.questionId ? "cursor-pointer" : "cursor-default"
+                  n.questionId || n.url ? "cursor-pointer" : "cursor-default"
                 } ${
                   !n.read
-                    ? "border-slate-700 bg-slate-900/60"
+                    ? "border-brand-500/30 bg-brand-500/10 dark:border-slate-700 dark:bg-slate-900/60"
                     : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/20"
                 }`}
               >
@@ -147,7 +152,7 @@ export default function AdminNotificationsPage() {
                     {icon} {label}
                   </span>
                   <div className="flex-1 min-w-0">
-                    <p className={`text-sm ${!n.read ? "text-white font-medium" : "text-slate-600 dark:text-slate-400"}`}>
+                    <p className={`text-sm ${!n.read ? "text-slate-900 dark:text-white font-medium" : "text-slate-600 dark:text-slate-400"}`}>
                       {n.message}
                     </p>
                     <div className="flex items-center gap-3 mt-1">
@@ -159,6 +164,11 @@ export default function AdminNotificationsPage() {
                       )}
                       {n.questionId && (
                         <span className="text-xs text-brand-500">View question →</span>
+                      )}
+                      {!n.questionId && n.url && (
+                        <span className="text-xs text-brand-500">
+                          {n.type === "BLOG_COMMENT_REPORTED" ? "Review reports →" : "View comment →"}
+                        </span>
                       )}
                     </div>
                   </div>

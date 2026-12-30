@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createComment, deleteComment, editComment, getViewer, listComments } from "@/features/blog/api";
 import type { BlogReply, BlogThread, Viewer } from "@/features/blog/types";
@@ -8,6 +8,11 @@ import { CommentForm } from "./CommentForm";
 import { CommentItem } from "./CommentItem";
 
 const PAGE_SIZE = 20;
+
+/** The comment a link points at, from a hash like #comment-abc. */
+function linkedCommentId(): string | null {
+  return window.location.hash.match(/^#comment-([\w-]+)$/)?.[1] ?? null;
+}
 
 /** Applies `change` to one comment or reply, wherever it sits. */
 function updateComment(
@@ -37,6 +42,10 @@ export function CommentSection({ slug }: { slug: string }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // undefined until we know, so signed-in readers never see the sign-in prompt flash.
+  // The linked comment, and its thread if it was pinned on top from a later page.
+  const [linkedId, setLinkedId] = useState<string | null>(null);
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const scrolledTo = useRef<string | null>(null);
   const [viewer, setViewer] = useState<Viewer | null | undefined>(undefined);
 
   useEffect(() => {
@@ -51,10 +60,13 @@ export function CommentSection({ slug }: { slug: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    listComments(slug, { limit: PAGE_SIZE, offset: 0 })
+    const focus = linkedCommentId();
+    listComments(slug, { limit: PAGE_SIZE, offset: 0, focus })
       .then((page) => {
         if (cancelled) return;
-        setThreads(page.comments);
+        setThreads(page.focused ? [page.focused, ...page.comments] : page.comments);
+        setPinnedId(page.focused?.id ?? null);
+        setLinkedId(focus);
         setTotal(page.total);
         setHasMore(page.comments.length < page.topLevelTotal);
       })
@@ -66,12 +78,32 @@ export function CommentSection({ slug }: { slug: string }) {
     };
   }, [slug, attempt]);
 
+  // A link to another comment on this page only changes the hash.
+  useEffect(() => {
+    const onHashChange = () => {
+      if (linkedCommentId()) setAttempt((n) => n + 1);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  // The browser looked for the comment before it had loaded, so scroll to it now.
+  useEffect(() => {
+    if (!linkedId || !threads || scrolledTo.current === linkedId) return;
+    const target = document.getElementById(`comment-${linkedId}`);
+    if (!target) return;
+    scrolledTo.current = linkedId;
+    target.scrollIntoView({ block: "start" });
+  }, [linkedId, threads]);
+
   async function loadMore() {
     if (!threads || loadingMore) return;
     setLoadingMore(true);
     setFailed(false);
     try {
-      const page = await listComments(slug, { limit: PAGE_SIZE, offset: threads.length });
+      // The pinned thread belongs to a later page, so it doesn't count towards this one.
+      const offset = threads.filter((t) => t.id !== pinnedId).length;
+      const page = await listComments(slug, { limit: PAGE_SIZE, offset });
       // Someone else's new comment shifts the pages, so skip any we already have.
       setThreads((prev) => {
         const seen = new Set((prev ?? []).map((t) => t.id));
@@ -149,6 +181,7 @@ export function CommentSection({ slug }: { slug: string }) {
             <li key={thread.id} className="space-y-4">
               <CommentItem
                 comment={thread}
+                highlighted={thread.id === linkedId}
                 viewer={viewer ?? null}
                 onReply={(body) => handleCreate(body, thread.id)}
                 onEdit={(body) => handleEdit(thread.id, body)}
@@ -160,6 +193,7 @@ export function CommentSection({ slug }: { slug: string }) {
                     <li key={reply.id}>
                       <CommentItem
                         comment={reply}
+                        highlighted={reply.id === linkedId}
                         viewer={viewer ?? null}
                         onEdit={(body) => handleEdit(reply.id, body)}
                         onDelete={() => handleDelete(reply.id)}

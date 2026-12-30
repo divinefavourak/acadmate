@@ -6,6 +6,7 @@ import { setCommentReaction } from "@/features/blog/api";
 import type { BlogReply, Viewer } from "@/features/blog/types";
 import { timeAgo } from "@/lib/timeAgo";
 import { CommentForm } from "./CommentForm";
+import { ReportForm } from "./ReportForm";
 import { ReactionBar } from "./ReactionBar";
 
 const ACTION =
@@ -15,17 +16,21 @@ const ACTION =
 export function CommentItem({
   comment,
   viewer,
+  highlighted = false,
   onReply,
   onEdit,
   onDelete,
 }: {
   comment: BlogReply;
   viewer: Viewer | null;
+  /** The reader followed a link to this comment. */
+  highlighted?: boolean;
   onReply?: (body: string) => Promise<void>;
   onEdit: (body: string) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
-  const [mode, setMode] = useState<"view" | "reply" | "edit" | "confirm-delete">("view");
+  const [mode, setMode] = useState<"view" | "reply" | "edit" | "confirm-delete" | "report">("view");
+  const [reported, setReported] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
@@ -55,7 +60,12 @@ export function CommentItem({
   }
 
   return (
-    <div id={`comment-${comment.id}`} className="scroll-mt-28 flex items-start gap-3">
+    <div
+      id={`comment-${comment.id}`}
+      className={`scroll-mt-28 flex items-start gap-3 ${
+        highlighted ? "-m-3 rounded-2xl bg-brand-500/10 p-3" : ""
+      }`}
+    >
       <InitialAvatar name={comment.author?.name ?? null} />
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-x-2">
@@ -119,6 +129,17 @@ export function CommentItem({
                       Edit
                     </button>
                   )}
+                  {viewer &&
+                    !isAuthor &&
+                    (reported ? (
+                      <span role="status" className="text-xs text-slate-500 dark:text-slate-400">
+                        Reported. Thank you.
+                      </span>
+                    ) : (
+                      <button type="button" onClick={() => setMode("report")} className={ACTION}>
+                        Report
+                      </button>
+                    ))}
                   {canDelete && (
                     <button type="button" onClick={() => setMode("confirm-delete")} className={ACTION}>
                       Delete
@@ -134,6 +155,17 @@ export function CommentItem({
           <p role="alert" className="text-sm text-red-500">
             {error}
           </p>
+        )}
+
+        {mode === "report" && (
+          <ReportForm
+            commentId={comment.id}
+            onReported={() => {
+              setReported(true);
+              setMode("view");
+            }}
+            onCancel={() => setMode("view")}
+          />
         )}
 
         {mode === "reply" && onReply && (

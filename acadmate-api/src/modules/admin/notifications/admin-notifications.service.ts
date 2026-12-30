@@ -18,6 +18,7 @@ export class AdminNotificationsService {
           read: true,
           createdAt: true,
           questionId: true,
+          url: true,
           triggeredBy: { select: { name: true, email: true } },
         },
       }),

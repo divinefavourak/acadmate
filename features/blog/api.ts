@@ -7,6 +7,7 @@ import type {
   CommentListResponse,
   ReactionSummary,
   ReactionType,
+  ReportReason,
   Viewer,
 } from "./types";
 
@@ -62,9 +63,16 @@ export function setCommentReaction(id: string, type: ReactionType | null) {
   return putReaction(`${comment(id)}/reaction`, type);
 }
 
-export function listComments(slug: string, page: { limit: number; offset: number }): Promise<CommentListResponse> {
+export function listComments(
+  slug: string,
+  page: { limit: number; offset: number; focus?: string | null },
+): Promise<CommentListResponse> {
   return blogClient(
-    `${post(slug)}/comments${withVisitor({ limit: String(page.limit), offset: String(page.offset) })}`,
+    `${post(slug)}/comments${withVisitor({
+      limit: String(page.limit),
+      offset: String(page.offset),
+      ...(page.focus ? { focus: page.focus } : {}),
+    })}`,
   );
 }
 
@@ -81,8 +89,16 @@ export function deleteComment(id: string): Promise<{ deleted: true; placeholder:
   return blogClient(comment(id), { method: "DELETE" });
 }
 
-export function listAllComments(page: { limit: number; offset: number }) {
+export function reportComment(id: string, reason: ReportReason, note?: string): Promise<{ reported: true }> {
+  return blogClient(`${comment(id)}/report`, { method: "POST", body: JSON.stringify({ reason, note }) });
+}
+
+export function dismissReports(id: string) {
+  return apiClient(`/api/admin/blog/comments/${encodeURIComponent(id)}/dismiss-reports`, { method: "POST" });
+}
+
+export function listAllComments(page: { limit: number; offset: number; filter: "all" | "reported" }) {
   return apiClient<{ comments: AdminComment[]; total: number }>(
-    `/api/admin/blog/comments?limit=${page.limit}&offset=${page.offset}`,
+    `/api/admin/blog/comments?limit=${page.limit}&offset=${page.offset}&filter=${page.filter}`,
   );
 }

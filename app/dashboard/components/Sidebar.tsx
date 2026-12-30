@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BrandMark } from "@/app/components/BrandMark";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "@/lib/api/auth";
+import NotificationLink from "./NotificationLink";
 import UserMenu from "./UserMenu";
 import { ThemeToggle } from "@/app/components/ThemeToggle";
 
@@ -201,6 +202,7 @@ export default function Sidebar() {
       </nav>
 
       <div className="p-3 mt-auto border-t border-slate-200 dark:border-slate-800 space-y-1">
+        <NotificationLink collapsed={collapsed} />
         {collapsed ? (
           <div className="flex justify-center py-1">
             <UserMenu compact />

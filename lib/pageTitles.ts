@@ -16,6 +16,7 @@ const ROUTES: [RegExp, string][] = [
 
   // ── Dashboard ──────────────────────────────────────────────────────
   [/^\/dashboard\/profile$/, "Profile"],
+  [/^\/dashboard\/notifications$/, "Notifications"],
   [/^\/dashboard\/upgrade$/, "Upgrade"],
   [/^\/dashboard\/invite$/, "Invite & win"],
   [/^\/admin\/referrals$/, "Referral contest"],

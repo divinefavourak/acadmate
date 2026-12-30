@@ -5,10 +5,11 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
-import { BlogReactionType } from '@prisma/client';
+import { BlogReactionType, BlogReportReason } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
+import { BlogReportsService, REPORT_REASONS } from './blog-reports.service';
 import { BlogInteractionsService, MAX_COMMENT_LENGTH, REACTION_TYPES } from './blog-interactions.service';
 
 class VisitorQuery {
@@ -18,6 +19,8 @@ class VisitorQuery {
 class ListCommentsQuery extends VisitorQuery {
   @IsOptional() @IsInt() @Min(1) @Max(50) @Type(() => Number) limit?: number = 20;
   @IsOptional() @IsInt() @Min(0) @Type(() => Number) offset?: number = 0;
+  /** A comment to include even when it isn't on this page. */
+  @IsOptional() @IsString() @MaxLength(64) focus?: string;
 }
 
 class SetReactionDto {
@@ -38,13 +41,21 @@ class CreateCommentDto extends EditCommentDto {
   @IsOptional() @IsString() parentId?: string;
 }
 
+class ReportCommentDto {
+  @IsIn(REPORT_REASONS) reason!: BlogReportReason;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+
 const COMMENT_WRITES = { default: { limit: 5, ttl: 60_000 } };
 const REACTION_WRITES = { default: { limit: 30, ttl: 60_000 } };
 
 @ApiTags('blog')
 @Controller('blog')
 export class BlogInteractionsController {
-  constructor(private readonly interactions: BlogInteractionsService) {}
+  constructor(
+    private readonly interactions: BlogInteractionsService,
+    private readonly reports: BlogReportsService,
+  ) {}
 
   // ── Reactions (guests too) ────────────────────────────────────────────────
 
@@ -97,7 +108,7 @@ export class BlogInteractionsController {
   ) {
     return this.interactions.listComments(
       slug,
-      { limit: query.limit ?? 20, offset: query.offset ?? 0 },
+      { limit: query.limit ?? 20, offset: query.offset ?? 0, focus: query.focus },
       { userId: user?.id, visitorId: query.visitorId },
     );
   }
@@ -108,7 +119,7 @@ export class BlogInteractionsController {
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Comment on a post, or reply to a comment (auth required)' })
   createComment(@Param('slug') slug: string, @Body() dto: CreateCommentDto, @CurrentUser() user: JwtUser) {
-    return this.interactions.createComment(slug, user.id, dto);
+    return this.interactions.createComment(slug, user, dto);
   }
 
   @Patch('comments/:id')
@@ -127,5 +138,15 @@ export class BlogInteractionsController {
   @ApiOperation({ summary: 'Delete your own comment, or any comment as an admin' })
   deleteComment(@Param('id') id: string, @CurrentUser() user: JwtUser) {
     return this.interactions.deleteComment(id, user);
+  }
+
+  @Post('comments/:id/report')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(COMMENT_WRITES)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Report someone else’s comment to the admins' })
+  reportComment(@Param('id') id: string, @Body() dto: ReportCommentDto, @CurrentUser() user: JwtUser) {
+    return this.reports.report(id, user.id, dto);
   }
 }

@@ -20,6 +20,7 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../../../common/decorators/current-user.decorator';
 import { BlogService } from '../../blog/blog.service';
+import { BlogReportsService } from '../../blog/blog-reports.service';
 import { BlogInteractionsService } from '../../blog/blog-interactions.service';
 
 const ALLOWED_CATEGORIES: BlogCategory[] = [
@@ -37,6 +38,10 @@ const ALLOWED_CATEGORIES: BlogCategory[] = [
 class ListBlogQuery {
   @IsOptional() @IsInt() @Min(1) @Max(50) @Type(() => Number) limit?: number = 20;
   @IsOptional() @IsInt() @Min(0) @Type(() => Number) offset?: number = 0;
+}
+
+class ListCommentsQuery extends ListBlogQuery {
+  @IsOptional() @IsIn(['all', 'reported']) filter?: 'all' | 'reported';
 }
 
 class CreateBlogPostDto {
@@ -66,6 +71,7 @@ export class AdminBlogController {
   constructor(
     private readonly blogService: BlogService,
     private readonly interactions: BlogInteractionsService,
+    private readonly reports: BlogReportsService,
   ) {}
 
   @Get()
@@ -82,11 +88,19 @@ export class AdminBlogController {
   // Must stay above @Get(':id'), or "comments" is read as a post ID.
   @Get('comments')
   @ApiOperation({ summary: 'List comments on every post, newest first' })
-  listComments(@Query() query: ListBlogQuery) {
+  listComments(@Query() query: ListCommentsQuery) {
     return this.interactions.listAllComments({
       limit: query.limit ?? 20,
       offset: query.offset ?? 0,
+      reportedOnly: query.filter === 'reported',
     });
+  }
+
+  @Post('comments/:id/dismiss-reports')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Close a comment’s open reports and keep the comment' })
+  dismissReports(@Param('id') id: string) {
+    return this.reports.dismiss(id);
   }
 
   @Get(':id')
