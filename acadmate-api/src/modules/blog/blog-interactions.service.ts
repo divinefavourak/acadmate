@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { BlogReactionType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ipHash } from '../../common/utils/ip-hash';
 
 export const REACTION_TYPES: BlogReactionType[] = ['LIKE', 'LOVE', 'FIRE', 'INSIGHTFUL'];
@@ -52,7 +53,12 @@ const COMMENT_SELECT = {
   editedAt: true,
   deletedAt: true,
   createdAt: true,
-  author: { select: { id: true, name: true } },
+  author: { select: { id: true, name: true, role: true, studentProfile: { select: { avatarConfig: true } } } },
+} satisfies Prisma.BlogCommentSelect;
+
+const THREAD_SELECT = {
+  ...COMMENT_SELECT,
+  replies: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: COMMENT_SELECT },
 } satisfies Prisma.BlogCommentSelect;
 
 const makeCursor = (c: { createdAt: Date; id: string }) => `${c.createdAt.toISOString()}_${c.id}`;
@@ -69,7 +75,10 @@ type CommentRow = Prisma.BlogCommentGetPayload<{ select: typeof COMMENT_SELECT }
 
 @Injectable()
 export class BlogInteractionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   // ── Reactions ─────────────────────────────────────────────────────────────
 
@@ -141,8 +150,11 @@ export class BlogInteractionsService {
   /**
    * Pages by cursor, not offset: a comment added or deleted while someone reads
    * must not make the next page repeat or skip one.
+   *
+   * `focus` is a comment someone followed a link to. When its thread isn't on
+   * this page, it comes back separately as `focused`.
    */
-  async listComments(slug: string, page: { limit: number; cursor?: string }, viewer: Viewer) {
+  async listComments(slug: string, page: { limit: number; cursor?: string; focus?: string }, viewer: Viewer) {
     const after = page.cursor ? parseCursor(page.cursor) : null;
     const postId = await this.publishedPostId(slug);
     const [rows, total] = await Promise.all([
@@ -156,46 +168,61 @@ export class BlogInteractionsService {
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: page.limit + 1, // one extra tells us whether there is another page
-        select: {
-          ...COMMENT_SELECT,
-          replies: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: COMMENT_SELECT },
-        },
+        select: THREAD_SELECT,
       }),
       this.prisma.blogComment.count({ where: { postId, deletedAt: null } }),
     ]);
 
     const threads = rows.slice(0, page.limit);
     const last = threads.at(-1);
-    const ids = threads.flatMap((t) => [t.id, ...t.replies.map((r) => r.id)]);
+    const { focus } = page;
+    const onPage = !focus || threads.some((t) => t.id === focus || t.replies.some((r) => r.id === focus));
+    const focused = onPage
+      ? null
+      : await this.prisma.blogComment.findFirst({
+          where: { postId, parentId: null, OR: [{ id: focus }, { replies: { some: { id: focus } } }] },
+          select: THREAD_SELECT,
+        });
+
+    const all = focused ? [focused, ...threads] : threads;
+    const ids = all.flatMap((t) => [t.id, ...t.replies.map((r) => r.id)]);
     const reactions = await this.commentSummaries(ids, viewer);
+    const presentThread = ({ replies, ...comment }: (typeof threads)[number]) => ({
+      ...this.present(comment, reactions.get(comment.id)),
+      replies: replies.map((r) => this.present(r, reactions.get(r.id))),
+    });
     return {
-      comments: threads.map(({ replies, ...comment }) => ({
-        ...this.present(comment, reactions.get(comment.id)),
-        replies: replies.map((r) => this.present(r, reactions.get(r.id))),
-      })),
+      comments: threads.map(presentThread),
+      focused: focused && presentThread(focused),
       total,
       nextCursor: last && rows.length > page.limit ? makeCursor(last) : null,
     };
   }
 
-  async createComment(slug: string, authorId: string, dto: { body: string; parentId?: string }) {
+  async createComment(
+    slug: string,
+    author: { id: string; role: string },
+    dto: { body: string; parentId?: string },
+  ) {
     const body = this.cleanBody(dto.body);
-    const postId = await this.publishedPostId(slug);
+    const post = await this.publishedPost(slug);
 
+    let parentAuthorId: string | null = null;
     if (dto.parentId) {
       const parent = await this.prisma.blogComment.findUnique({
         where: { id: dto.parentId },
-        select: { postId: true, parentId: true, deletedAt: true },
+        select: { postId: true, parentId: true, deletedAt: true, authorId: true },
       });
-      if (!parent || parent.postId !== postId || parent.deletedAt) {
+      if (!parent || parent.postId !== post.id || parent.deletedAt) {
         throw new BadRequestException(PARENT_GONE);
       }
       if (parent.parentId) throw new BadRequestException('You can only reply to a top-level comment.');
+      parentAuthorId = parent.authorId;
     }
 
     const comment = await this.prisma.blogComment
       .create({
-        data: { postId, authorId, body, parentId: dto.parentId ?? null },
+        data: { postId: post.id, authorId: author.id, body, parentId: dto.parentId ?? null },
         select: COMMENT_SELECT,
       })
       .catch((err: unknown) => {
@@ -205,6 +232,12 @@ export class BlogInteractionsService {
         }
         throw err;
       });
+    await this.notifications.blogCommentPosted({
+      commentId: comment.id,
+      post,
+      author: { ...author, name: comment.author.name },
+      parentAuthorId,
+    });
     return { comment: this.present(comment) };
   }
 
@@ -242,6 +275,11 @@ export class BlogInteractionsService {
       const replies = await tx.blogComment.count({ where: { parentId: id } });
       if (replies > 0) {
         await tx.blogComment.update({ where: { id }, data: { deletedAt: new Date() } });
+        // Removing the row takes its reports along; a placeholder's must be closed.
+        await tx.blogCommentReport.updateMany({
+          where: { commentId: id, resolvedAt: null },
+          data: { resolvedAt: new Date() },
+        });
         return { deleted: true, placeholder: true };
       }
       await tx.blogComment.deleteMany({ where: { id } });
@@ -255,8 +293,11 @@ export class BlogInteractionsService {
   }
 
   /** Admin → Blog → Comments. */
-  async listAllComments(page: { limit: number; offset: number }) {
-    const where = { deletedAt: null };
+  async listAllComments(page: { limit: number; offset: number; reportedOnly?: boolean }) {
+    const where: Prisma.BlogCommentWhereInput = {
+      deletedAt: null,
+      ...(page.reportedOnly ? { reports: { some: { resolvedAt: null } } } : {}),
+    };
     const [comments, total] = await Promise.all([
       this.prisma.blogComment.findMany({
         where,
@@ -271,6 +312,11 @@ export class BlogInteractionsService {
           createdAt: true,
           author: { select: { id: true, name: true } },
           post: { select: { slug: true, title: true, publishedAt: true } },
+          reports: {
+            where: { resolvedAt: null },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, reason: true, note: true, reporter: { select: { name: true } } },
+          },
         },
       }),
       this.prisma.blogComment.count({ where }),
@@ -281,13 +327,17 @@ export class BlogInteractionsService {
   // ── Internals ─────────────────────────────────────────────────────────────
 
   /** The same "is it public" test as BlogService.getPublicBySlug. */
-  private async publishedPostId(slug: string): Promise<string> {
+  private async publishedPost(slug: string) {
     const post = await this.prisma.blogPost.findFirst({
       where: { slug, publishedAt: { not: null, lte: new Date() } },
-      select: { id: true },
+      select: { id: true, slug: true, title: true },
     });
     if (!post) throw new NotFoundException('Post not found');
-    return post.id;
+    return post;
+  }
+
+  private async publishedPostId(slug: string): Promise<string> {
+    return (await this.publishedPost(slug)).id;
   }
 
   private async liveComment(id: string, opts: { anyPost?: boolean } = {}) {
@@ -375,7 +425,7 @@ export class BlogInteractionsService {
 
   /** What the public sees. A deleted comment keeps its place but not its words or author. */
   private present(comment: CommentRow, reactions: ReactionSummary = { counts: emptyCounts(), mine: null }) {
-    const { deletedAt, ...rest } = comment;
+    const { deletedAt, author, ...rest } = comment;
     if (deletedAt) {
       return {
         ...rest,
@@ -386,6 +436,17 @@ export class BlogInteractionsService {
         reactions: { counts: emptyCounts(), mine: null },
       };
     }
-    return { ...rest, deleted: false, reactions };
+    return {
+      ...rest,
+      deleted: false,
+      reactions,
+      author: {
+        id: author.id,
+        name: author.name,
+        isTeam: author.role === 'ADMIN',
+        // The cartoon avatar only. An uploaded photo stays off this public page.
+        avatarConfig: author.studentProfile?.avatarConfig ?? null,
+      },
+    };
   }
 }

@@ -48,38 +48,42 @@ export function CommentForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form
+      onSubmit={handleSubmit}
+      className="min-w-0 flex-1 rounded-2xl border-2 border-slate-200 dark:border-white/15 bg-white dark:bg-navy-900 transition-colors focus-within:border-brand-500 dark:focus-within:border-brand-400"
+    >
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
         readOnly={saving} // text typed now would be cleared once the save finishes
         placeholder={label}
         aria-label={label}
-        rows={3}
+        rows={2}
         maxLength={MAX_LENGTH}
         autoFocus={autoFocus}
-        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 resize-y"
+        className="block max-h-80 min-h-[4.5rem] w-full resize-none bg-transparent px-4 pt-3.5 text-base leading-relaxed placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none [field-sizing:content]"
       />
       {error && (
-        <p role="alert" className="text-sm text-red-500">
+        <p role="alert" className="px-4 pb-1 text-sm text-red-600 dark:text-red-400">
           {error}
         </p>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center justify-end gap-3 px-3 pb-2 pt-1">
+        {body.length > MAX_LENGTH - 300 && (
+          <span className="mr-auto pl-1 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+            {MAX_LENGTH - body.length} characters left
+          </span>
+        )}
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
+            className="px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:underline"
           >
             Cancel
           </button>
         )}
-        <button
-          type="submit"
-          disabled={saving || !body.trim()}
-          className="px-4 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-500 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
+        <button type="submit" disabled={saving || !body.trim()} className="keycap keycap-small keycap-blue">
           {saving ? "Saving…" : submitLabel}
         </button>
       </div>

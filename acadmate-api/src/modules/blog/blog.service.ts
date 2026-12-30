@@ -155,7 +155,8 @@ export class BlogService {
   // ── Admin ─────────────────────────────────────────────────────────────────
 
   async listAdmin(opts: { limit: number; offset: number }) {
-    const [posts, total] = await Promise.all([
+    const live = { deletedAt: null };
+    const [posts, total, views, postReactions, commentReactions, comments] = await Promise.all([
       this.prisma.blogPost.findMany({
         orderBy: { createdAt: 'desc' },
         take: opts.limit,
@@ -170,11 +171,40 @@ export class BlogService {
           updatedAt: true,
           viewCount: true,
           author: { select: { name: true } },
+          _count: { select: { reactions: true, comments: { where: live } } },
         },
       }),
       this.prisma.blogPost.count(),
+      this.prisma.blogPost.aggregate({ _sum: { viewCount: true } }),
+      this.prisma.blogReaction.count(),
+      this.prisma.blogCommentReaction.count({ where: { comment: live } }),
+      this.prisma.blogComment.count({ where: live }),
     ]);
-    return { posts, total, limit: opts.limit, offset: opts.offset };
+
+    // Reactions to the comments under each post, which _count can't reach.
+    const commentRows = await this.prisma.blogComment.findMany({
+      where: { ...live, postId: { in: posts.map((p) => p.id) }, reactions: { some: {} } },
+      select: { postId: true, _count: { select: { reactions: true } } },
+    });
+    const onComments = new Map<string, number>();
+    for (const c of commentRows) onComments.set(c.postId, (onComments.get(c.postId) ?? 0) + c._count.reactions);
+
+    return {
+      posts: posts.map(({ _count, ...post }) => ({
+        ...post,
+        reactionCount: _count.reactions + (onComments.get(post.id) ?? 0),
+        commentCount: _count.comments,
+      })),
+      total,
+      // Across every post, not just this page.
+      totals: {
+        views: views._sum.viewCount ?? 0,
+        reactions: postReactions + commentReactions,
+        comments,
+      },
+      limit: opts.limit,
+      offset: opts.offset,
+    };
   }
 
   async getAdminById(id: string) {

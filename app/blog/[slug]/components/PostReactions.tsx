@@ -26,9 +26,12 @@ export function PostReactions({ slug }: { slug: string }) {
   }, [slug, attempt]);
 
   return (
-    <section aria-label="Reactions" className="mt-12">
+    <section aria-labelledby="reactions-heading" className="mt-14 rounded-3xl bg-brand-50 dark:bg-white/[0.05] px-4 pb-6 pt-7">
+      <h2 id="reactions-heading" className="mb-5 text-center font-display text-2xl font-bold">
+        What did you think?
+      </h2>
       {failed ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-center text-sm text-slate-600 dark:text-slate-400">
           Couldn’t load reactions.{" "}
           <button
             type="button"
@@ -42,7 +45,7 @@ export function PostReactions({ slug }: { slug: string }) {
           </button>
         </p>
       ) : (
-        <ReactionBar initial={summary} save={(type) => setPostReaction(slug, type)} label="React to this post" />
+        <ReactionBar initial={summary} save={(type) => setPostReaction(slug, type)} />
       )}
     </section>
   );

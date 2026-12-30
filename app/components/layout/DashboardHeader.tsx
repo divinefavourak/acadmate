@@ -18,12 +18,15 @@ interface DashboardHeaderProps {
   navItems: NavItem[];
   title?: string;
   showSignOut?: boolean;
+  /** Extra buttons before the theme toggle. */
+  actions?: React.ReactNode;
 }
 
 export default function DashboardHeader({
   navItems,
   title = "Acadmate",
   showSignOut = true,
+  actions,
 }: DashboardHeaderProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -35,6 +38,7 @@ export default function DashboardHeader({
           <span className="text-lg font-bold tracking-tight truncate">{title}</span>
         </Link>
         <div className="flex items-center gap-1 shrink-0">
+          {actions}
           <ThemeToggle />
           <UserMenu compact />
           <button

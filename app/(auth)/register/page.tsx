@@ -8,6 +8,7 @@ import { setToken } from "@/lib/api/auth";
 import { AUTH_LINK, AuthCard, AuthHeading, Field, FormError, OrDivider } from "@/app/components/AuthCard";
 import { GoogleButton } from "../components/GoogleButton";
 import { storeReferral } from "@/lib/referral";
+import { safePath, storeReturnPath } from "@/lib/returnPath";
 
 const noSubscribe = () => () => {};
 
@@ -20,9 +21,19 @@ function useInviteCode() {
   );
 }
 
+/** The page to return to once signed up. Null on the server. */
+function useCallbackUrl() {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => safePath(new URLSearchParams(window.location.search).get("callbackUrl")),
+    () => null,
+  );
+}
+
 export default function RegisterPage() {
   const router = useRouter();
   const invited = useInviteCode();
+  const callbackUrl = useCallbackUrl();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -49,6 +60,7 @@ export default function RegisterPage() {
       );
 
       setToken(data.accessToken);
+      storeReturnPath(callbackUrl);
       router.push("/onboarding");
       router.refresh();
     } catch (err) {
@@ -124,7 +136,7 @@ export default function RegisterPage() {
 
       <p className="mt-6 text-center text-slate-600">
         Already have an account?{" "}
-        <Link href="/login" className={AUTH_LINK}>
+        <Link href={callbackUrl ? `/login?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/login"} className={AUTH_LINK}>
           Sign in
         </Link>
       </p>

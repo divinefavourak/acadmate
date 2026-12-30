@@ -4,6 +4,7 @@ import { useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiClient } from "@/lib/api/client";
 import { getToken, setToken, removeToken, relayTokenToFrontend, RelayError } from "@/lib/api/auth";
+import { afterSignIn, takeReturnPath } from "@/lib/returnPath";
 
 function CallbackHandler() {
   const router = useRouter();
@@ -35,14 +36,15 @@ function CallbackHandler() {
         await relayTokenToFrontend(accessToken);
 
         if (role === "ADMIN") {
-          window.location.href = "/admin";
+          window.location.href = afterSignIn(role, takeReturnPath());
           return;
         }
 
         const me = await apiClient<{ onboardedAt: string | null }>("/api/users/me");
         if (me.onboardedAt) {
-          window.location.href = "/dashboard";
+          window.location.href = afterSignIn(role, takeReturnPath());
         } else {
+          // The return path stays stored: onboarding uses it when they finish.
           // Soft-nav preserves the in-memory token — onboarding layout has no
           // UserProvider to restore it from the cookie on a full-page reload.
           router.replace("/onboarding");

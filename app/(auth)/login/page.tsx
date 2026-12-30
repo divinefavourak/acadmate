@@ -6,16 +6,14 @@ import Link from "next/link";
 import { apiClient, ApiError } from "@/lib/api/client";
 import { setToken, relayTokenToFrontend, RelayError } from "@/lib/api/auth";
 import { AUTH_LINK, AuthCard, AuthHeading, Field, FormError, OrDivider } from "@/app/components/AuthCard";
+import { afterSignIn, safePath } from "@/lib/returnPath";
 import { GoogleButton } from "../components/GoogleButton";
 import Loader from "@/app/components/Loader";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawCallback = searchParams.get("callbackUrl") ?? "/dashboard";
-  // Allow only same-origin paths: must start with / and have no second / or \
-  // (blocks //evil.com and /\evil.com browser-normalisation bypasses).
-  const callbackUrl = /^\/(?:[^/\\]|$)/.test(rawCallback) ? rawCallback : "/dashboard";
+  const callbackUrl = safePath(searchParams.get("callbackUrl"));
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -35,7 +33,7 @@ function LoginForm() {
 
       setToken(data.accessToken);
       await relayTokenToFrontend(data.accessToken);
-      window.location.href = data.user.role === "ADMIN" ? "/admin" : callbackUrl;
+      window.location.href = afterSignIn(data.user.role, callbackUrl);
     } catch (err) {
       setLoading(false);
       if (err instanceof RelayError) {
@@ -94,7 +92,7 @@ function LoginForm() {
 
       <p className="mt-6 text-center text-slate-600">
         Don&apos;t have an account?{" "}
-        <Link href="/register" className={AUTH_LINK}>
+        <Link href={callbackUrl ? `/register?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/register"} className={AUTH_LINK}>
           Create one
         </Link>
       </p>

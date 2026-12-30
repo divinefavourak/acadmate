@@ -59,6 +59,9 @@ model User {
   blogReactions        BlogReaction[]
   blogComments         BlogComment[]
   blogCommentReactions BlogCommentReaction[]
+  blogCommentReports     BlogCommentReport[]
+  notifications          UserNotification[]    @relation("NotificationsReceived")
+  notificationsCaused    UserNotification[]    @relation("NotificationsCaused")
 
   @@index([email])
   @@index([phone])
@@ -642,10 +645,11 @@ model QuestionFlag {
 
 model AdminNotification {
   id           String   @id @default(cuid())
-  type         String   // "QUESTION_FLAGGED"
+  type          String // "QUESTION_FLAGGED", "BLOG_COMMENT", "BLOG_COMMENT_REPORTED"
   questionId   String?
   triggeredById String?
   message      String
+  url           String? // same-site path to open; question alerts use questionId instead
   read         Boolean  @default(false)
   createdAt    DateTime @default(now())
 
@@ -655,6 +659,28 @@ model AdminNotification {
   @@index([read])
   @@index([createdAt])
   @@map("admin_notifications")
+}
+
+// In-app notifications for one person (the bell in the dashboard).
+model UserNotification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String // "BLOG_REPLY"
+  message   String
+  url       String // same-site path
+  actorId   String?
+  commentId String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user    User         @relation("NotificationsReceived", fields: [userId], references: [id], onDelete: Cascade)
+  actor   User?        @relation("NotificationsCaused", fields: [actorId], references: [id], onDelete: SetNull)
+  comment BlogComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([actorId])
+  @@index([commentId])
+  @@map("user_notifications")
 }
 
 // ─── Enums ───────────────────────────────────────────────────────────────────
@@ -844,6 +870,8 @@ model BlogComment {
   parent    BlogComment?          @relation("BlogCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies   BlogComment[]         @relation("BlogCommentReplies")
   reactions BlogCommentReaction[]
+  reports       BlogCommentReport[]
+  notifications UserNotification[]
 
   @@index([postId, parentId, createdAt])
   @@index([parentId, createdAt])
@@ -870,6 +898,33 @@ model BlogCommentReaction {
   @@index([commentId, ipHash])
   @@index([userId])
   @@map("blog_comment_reactions")
+}
+
+enum BlogReportReason {
+  SPAM
+  ABUSE
+  OFF_TOPIC
+  OTHER
+}
+
+// Open until an admin dismisses it or deletes the comment. Reports never hide a
+// comment by themselves, so a group can't silence someone.
+model BlogCommentReport {
+  id         String           @id @default(cuid())
+  commentId  String
+  reporterId String
+  reason     BlogReportReason
+  note       String?
+  resolvedAt DateTime?
+  createdAt  DateTime         @default(now())
+
+  comment  BlogComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  reporter User        @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, reporterId])
+  @@index([commentId, resolvedAt])
+  @@index([reporterId])
+  @@map("blog_comment_reports")
 }
 
 // ─── Email campaigns ─────────────────────────────────────────────────────────

@@ -5,9 +5,10 @@ import { BlogInteractionsService, MAX_GUEST_REACTIONS_PER_IP } from './blog-inte
 const asyncMock = (value?: unknown) => jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(value);
 
 const VISITOR = '5f0c2f0e-7d0a-4a53-9a5e-0d6a3c1b2e4f';
+const ADA = { id: 'ada', role: 'STUDENT' };
 const COMMENT = {
   id: 'c1', parentId: null, body: 'hello', editedAt: null, deletedAt: null, createdAt: new Date(),
-  author: { id: 'ada', name: 'Ada' },
+  author: { id: 'ada', name: 'Ada', role: 'STUDENT', studentProfile: { avatarConfig: { sex: 'woman' } } },
 };
 
 function setup() {
@@ -19,7 +20,7 @@ function setup() {
     findMany: asyncMock([]),
   });
   const prisma = {
-    blogPost: { findFirst: asyncMock({ id: 'p1' }) },
+    blogPost: { findFirst: asyncMock({ id: 'p1', slug: 'post', title: 'Post' }) },
     blogReaction: reactions(),
     blogCommentReaction: reactions(),
     blogComment: {
@@ -31,11 +32,13 @@ function setup() {
       update: asyncMock(COMMENT),
       deleteMany: asyncMock({ count: 1 }),
     },
+    blogCommentReport: { updateMany: asyncMock({ count: 0 }) },
     $queryRaw: asyncMock([]),
     $executeRaw: asyncMock(0),
     $transaction: jest.fn((run: (tx: unknown) => unknown): unknown => run(prisma)),
   };
-  return { service: new BlogInteractionsService(prisma as never), prisma };
+  const notifications = { blogCommentPosted: asyncMock() };
+  return { service: new BlogInteractionsService(prisma as never, notifications as never), prisma, notifications };
 }
 
 beforeEach(() => {
@@ -111,18 +114,18 @@ describe('reactions', () => {
     const { service, prisma } = setup();
     prisma.blogPost.findFirst.mockResolvedValue(null);
     await expect(service.getPostReactions('draft', {})).rejects.toThrow(NotFoundException);
-    await expect(service.createComment('draft', 'ada', { body: 'hi' })).rejects.toThrow(NotFoundException);
+    await expect(service.createComment('draft', ADA, { body: 'hi' })).rejects.toThrow(NotFoundException);
   });
 });
 
 describe('comments', () => {
   it('trims the body and refuses a blank one', async () => {
     const { service, prisma } = setup();
-    await service.createComment('post', 'ada', { body: '  hello \n' });
+    await service.createComment('post', ADA, { body: '  hello \n' });
     expect((prisma.blogComment.create.mock.calls[0][0] as { data: unknown }).data).toEqual({
       postId: 'p1', authorId: 'ada', body: 'hello', parentId: null,
     });
-    await expect(service.createComment('post', 'ada', { body: '   ' })).rejects.toThrow(BadRequestException);
+    await expect(service.createComment('post', ADA, { body: '   ' })).rejects.toThrow(BadRequestException);
   });
 
   it.each([
@@ -133,7 +136,7 @@ describe('comments', () => {
   ])('refuses a reply to %s', async (_name, parent) => {
     const { service, prisma } = setup();
     prisma.blogComment.findUnique.mockResolvedValue(parent);
-    await expect(service.createComment('post', 'ada', { body: 'hi', parentId: 'x' })).rejects.toThrow(
+    await expect(service.createComment('post', ADA, { body: 'hi', parentId: 'x' })).rejects.toThrow(
       BadRequestException,
     );
     expect(prisma.blogComment.create).not.toHaveBeenCalled();
@@ -149,6 +152,36 @@ describe('comments', () => {
     expect(comments[0]).toMatchObject({ deleted: true, body: null, author: null });
     expect(JSON.stringify(comments[0])).not.toContain('rude');
     expect(comments[0].replies[0]).toMatchObject({ id: 'c2', deleted: false, body: 'hello' });
+  });
+
+  it('passes the parent’s author on, so they can be told about a reply', async () => {
+    const { service, prisma, notifications } = setup();
+    prisma.blogComment.findUnique.mockResolvedValue({ postId: 'p1', parentId: null, deletedAt: null, authorId: 'bola' });
+    await service.createComment('post', ADA, { body: 'hi', parentId: 'c0' });
+    expect(notifications.blogCommentPosted).toHaveBeenCalledWith(
+      expect.objectContaining({ commentId: 'c1', parentAuthorId: 'bola' }),
+    );
+  });
+
+  it('returns a linked thread separately only when it is not on the page', async () => {
+    const { service, prisma } = setup();
+    prisma.blogComment.findMany.mockResolvedValue([{ ...COMMENT, replies: [] }]);
+    prisma.blogComment.findFirst.mockResolvedValue({ ...COMMENT, id: 'old', replies: [] });
+    const page = { limit: 20 };
+
+    expect((await service.listComments('post', { ...page, focus: 'c1' }, {})).focused).toBeNull();
+    expect((await service.listComments('post', { ...page, focus: 'old' }, {})).focused).toMatchObject({ id: 'old' });
+  });
+
+  it('shows a commenter’s name and avatar, and marks the team, but never their role', async () => {
+    const { service, prisma } = setup();
+    const boss = { id: 'boss', name: 'Boss', role: 'ADMIN', studentProfile: null };
+    prisma.blogComment.findMany.mockResolvedValue([
+      { ...COMMENT, replies: [{ ...COMMENT, id: 'c2', author: boss }] },
+    ]);
+    const [thread] = (await service.listComments('post', { limit: 20 }, {})).comments;
+    expect(thread.author).toEqual({ id: 'ada', name: 'Ada', isTeam: false, avatarConfig: { sex: 'woman' } });
+    expect(thread.replies[0].author).toEqual({ id: 'boss', name: 'Boss', isTeam: true, avatarConfig: null });
   });
 
   it('hands back a cursor only when there is another page, and continues after it', async () => {
@@ -187,6 +220,7 @@ describe('comments', () => {
     const { service, prisma } = setup();
     prisma.blogComment.count.mockResolvedValueOnce(2);
     expect(await service.deleteComment('c1', { id: 'ada', role: 'STUDENT' })).toMatchObject({ placeholder: true });
+    expect(prisma.blogCommentReport.updateMany).toHaveBeenCalledTimes(1);
     expect(prisma.blogComment.deleteMany).not.toHaveBeenCalled();
 
     expect(await service.deleteComment('c1', { id: 'ada', role: 'STUDENT' })).toMatchObject({ placeholder: false });
