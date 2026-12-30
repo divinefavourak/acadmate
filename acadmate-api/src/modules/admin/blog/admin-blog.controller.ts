@@ -20,6 +20,7 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser, JwtUser } from '../../../common/decorators/current-user.decorator';
 import { BlogService } from '../../blog/blog.service';
+import { BlogInteractionsService } from '../../blog/blog-interactions.service';
 
 const ALLOWED_CATEGORIES: BlogCategory[] = [
   'UTME',
@@ -62,7 +63,10 @@ class UpdateBlogPostDto {
 @Roles('ADMIN')
 @Controller('admin/blog')
 export class AdminBlogController {
-  constructor(private readonly blogService: BlogService) {}
+  constructor(
+    private readonly blogService: BlogService,
+    private readonly interactions: BlogInteractionsService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List all blog posts (admin)' })
@@ -70,6 +74,16 @@ export class AdminBlogController {
   @ApiQuery({ name: 'offset', required: false })
   list(@Query() query: ListBlogQuery) {
     return this.blogService.listAdmin({
+      limit: query.limit ?? 20,
+      offset: query.offset ?? 0,
+    });
+  }
+
+  // Must stay above @Get(':id'), or "comments" is read as a post ID.
+  @Get('comments')
+  @ApiOperation({ summary: 'List comments on every post, newest first' })
+  listComments(@Query() query: ListBlogQuery) {
+    return this.interactions.listAllComments({
       limit: query.limit ?? 20,
       offset: query.offset ?? 0,
     });

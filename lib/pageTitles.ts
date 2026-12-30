@@ -60,6 +60,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/admin\/mock\/[^/]+$/, "Mock · Overview"],
   [/^\/admin\/mock$/, "Mock Exams"],
   [/^\/admin\/blog\/new$/, "New Post"],
+  [/^\/admin\/blog\/comments$/, "Blog Comments"],
   [/^\/admin\/blog\/[^/]+$/, "Edit Post"],
   [/^\/admin\/blog$/, "Blog Admin"],
   [/^\/admin\/live\/[^/]+$/, "Live Session"],

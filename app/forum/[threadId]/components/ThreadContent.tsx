@@ -2,26 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { InitialAvatar } from "@/app/components/InitialAvatar";
+import { timeAgo } from "@/lib/timeAgo";
 import { createReply } from "@/features/forum/api";
 import type { ForumThread, ForumReply } from "@/features/forum/types";
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function timeAgo(iso: string): string {
-  const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (diff < 60) return "just now";
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
-}
-
-function Avatar({ name }: { name: string | null }) {
-  return (
-    <div className="flex-shrink-0 w-9 h-9 rounded-full bg-brand-100 dark:bg-brand-900/40 flex items-center justify-center text-brand-600 dark:text-brand-400 font-bold text-sm">
-      {(name?.trim() || "?")[0].toUpperCase()}
-    </div>
-  );
-}
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
@@ -74,7 +58,7 @@ export default function ThreadContent({
       {/* Original post */}
       <article className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] p-6 space-y-4">
         <div className="flex items-start gap-3">
-          <Avatar name={thread.author.name} />
+          <InitialAvatar name={thread.author.name} />
           <div className="min-w-0 flex-1">
             <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 leading-snug">
               {thread.title}
@@ -105,7 +89,7 @@ export default function ThreadContent({
               key={r.id}
               className="flex items-start gap-3 p-5 rounded-2xl border border-slate-100 dark:border-white/[0.06] bg-slate-50 dark:bg-white/[0.02]"
             >
-              <Avatar name={r.author.name} />
+              <InitialAvatar name={r.author.name} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 mb-1.5">
                   <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">
