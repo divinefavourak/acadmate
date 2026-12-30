@@ -50,7 +50,9 @@ export function ReactionBar({
       setChanged(await save(next));
     } catch (err) {
       setChanged(summary);
-      if (err instanceof ApiError && err.status === 429) {
+      if (err instanceof ApiError && err.status === 401) {
+        setError("Your session has ended. Sign in again to change your reaction.");
+      } else if (err instanceof ApiError && err.status === 429) {
         setError("You’re reacting too fast. Wait a minute and try again.");
       } else {
         setError(err instanceof ApiError && err.status < 500 ? err.message : "Couldn’t save your reaction. Try again.");

@@ -62,9 +62,9 @@ export function setCommentReaction(id: string, type: ReactionType | null) {
   return putReaction(`${comment(id)}/reaction`, type);
 }
 
-export function listComments(slug: string, page: { limit: number; offset: number }): Promise<CommentListResponse> {
+export function listComments(slug: string, page: { limit: number; cursor?: string }): Promise<CommentListResponse> {
   return blogClient(
-    `${post(slug)}/comments${withVisitor({ limit: String(page.limit), offset: String(page.offset) })}`,
+    `${post(slug)}/comments${withVisitor({ limit: String(page.limit), ...(page.cursor ? { cursor: page.cursor } : {}) })}`,
   );
 }
 

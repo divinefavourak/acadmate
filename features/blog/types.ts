@@ -25,10 +25,8 @@ export interface CommentListResponse {
   comments: BlogThread[];
   /** Comments and replies, without deleted ones. */
   total: number;
-  /** Top-level comments, with deleted placeholders: what paging counts. */
-  topLevelTotal: number;
-  limit: number;
-  offset: number;
+  /** Pass to the next call; null on the last page. */
+  nextCursor: string | null;
 }
 
 export interface AdminComment {

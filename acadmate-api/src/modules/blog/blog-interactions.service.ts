@@ -23,6 +23,8 @@ export interface ReactionSummary {
 
 type ReactionRow = { type: BlogReactionType; reactorKey: string };
 
+const PARENT_GONE = 'The comment you are replying to is no longer there.';
+
 const userKey = (id: string) => `u:${id}`;
 const guestKey = (id: string) => `g:${id}`;
 
@@ -53,6 +55,16 @@ const COMMENT_SELECT = {
   author: { select: { id: true, name: true } },
 } satisfies Prisma.BlogCommentSelect;
 
+const makeCursor = (c: { createdAt: Date; id: string }) => `${c.createdAt.toISOString()}_${c.id}`;
+
+function parseCursor(cursor: string): { createdAt: Date; id: string } {
+  const split = cursor.indexOf('_');
+  const createdAt = new Date(cursor.slice(0, split));
+  const id = cursor.slice(split + 1);
+  if (split < 0 || !id || Number.isNaN(createdAt.getTime())) throw new BadRequestException('Invalid cursor');
+  return { createdAt, id };
+}
+
 type CommentRow = Prisma.BlogCommentGetPayload<{ select: typeof COMMENT_SELECT }>;
 
 @Injectable()
@@ -79,6 +91,7 @@ export class BlogInteractionsService {
         return;
       }
       if (guest) {
+        await this.lockGuestCap(tx, postId, guest.ipHash);
         const others = await tx.blogReaction.count({
           where: { postId, ipHash: guest.ipHash, reactorKey: { not: key } },
         });
@@ -107,6 +120,7 @@ export class BlogInteractionsService {
         return;
       }
       if (guest) {
+        await this.lockGuestCap(tx, commentId, guest.ipHash);
         const others = await tx.blogCommentReaction.count({
           where: { commentId, ipHash: guest.ipHash, reactorKey: { not: key } },
         });
@@ -124,24 +138,34 @@ export class BlogInteractionsService {
 
   // ── Comments ──────────────────────────────────────────────────────────────
 
-  async listComments(slug: string, page: { limit: number; offset: number }, viewer: Viewer) {
+  /**
+   * Pages by cursor, not offset: a comment added or deleted while someone reads
+   * must not make the next page repeat or skip one.
+   */
+  async listComments(slug: string, page: { limit: number; cursor?: string }, viewer: Viewer) {
+    const after = page.cursor ? parseCursor(page.cursor) : null;
     const postId = await this.publishedPostId(slug);
-    const [threads, topLevelTotal, total] = await Promise.all([
+    const [rows, total] = await Promise.all([
       this.prisma.blogComment.findMany({
-        where: { postId, parentId: null },
+        where: {
+          postId,
+          parentId: null,
+          ...(after
+            ? { OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }] }
+            : {}),
+        },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: page.limit,
-        skip: page.offset,
+        take: page.limit + 1, // one extra tells us whether there is another page
         select: {
           ...COMMENT_SELECT,
           replies: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: COMMENT_SELECT },
         },
       }),
-      // Deleted placeholders take up a place in the list, so paging counts them.
-      this.prisma.blogComment.count({ where: { postId, parentId: null } }),
       this.prisma.blogComment.count({ where: { postId, deletedAt: null } }),
     ]);
 
+    const threads = rows.slice(0, page.limit);
+    const last = threads.at(-1);
     const ids = threads.flatMap((t) => [t.id, ...t.replies.map((r) => r.id)]);
     const reactions = await this.commentSummaries(ids, viewer);
     return {
@@ -150,9 +174,7 @@ export class BlogInteractionsService {
         replies: replies.map((r) => this.present(r, reactions.get(r.id))),
       })),
       total,
-      topLevelTotal,
-      limit: page.limit,
-      offset: page.offset,
+      nextCursor: last && rows.length > page.limit ? makeCursor(last) : null,
     };
   }
 
@@ -166,15 +188,23 @@ export class BlogInteractionsService {
         select: { postId: true, parentId: true, deletedAt: true },
       });
       if (!parent || parent.postId !== postId || parent.deletedAt) {
-        throw new BadRequestException('The comment you are replying to is no longer there.');
+        throw new BadRequestException(PARENT_GONE);
       }
       if (parent.parentId) throw new BadRequestException('You can only reply to a top-level comment.');
     }
 
-    const comment = await this.prisma.blogComment.create({
-      data: { postId, authorId, body, parentId: dto.parentId ?? null },
-      select: COMMENT_SELECT,
-    });
+    const comment = await this.prisma.blogComment
+      .create({
+        data: { postId, authorId, body, parentId: dto.parentId ?? null },
+        select: COMMENT_SELECT,
+      })
+      .catch((err: unknown) => {
+        // The parent was deleted between the check above and this insert.
+        if (dto.parentId && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
+          throw new BadRequestException(PARENT_GONE);
+        }
+        throw err;
+      });
     return { comment: this.present(comment) };
   }
 
@@ -206,6 +236,9 @@ export class BlogInteractionsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      // Locks the thread's top comment. A reply being posted finishes first and is
+      // counted, and two last replies deleted at once both see the result.
+      await tx.$queryRaw`SELECT id FROM blog_comments WHERE id = ${comment.parentId ?? id} FOR UPDATE`;
       const replies = await tx.blogComment.count({ where: { parentId: id } });
       if (replies > 0) {
         await tx.blogComment.update({ where: { id }, data: { deletedAt: new Date() } });
@@ -274,6 +307,14 @@ export class BlogInteractionsService {
     if (viewer.userId) return { key: userKey(viewer.userId) };
     if (!viewer.visitorId) throw new BadRequestException('visitorId is required when signed out.');
     return { key: guestKey(viewer.visitorId), guest: { ipHash: ipHash(viewer.ip) } };
+  }
+
+  /**
+   * Makes guests on one IP take turns on one item until the transaction ends, so
+   * requests at the same moment can't all count the same number and pass.
+   */
+  private async lockGuestCap(tx: Prisma.TransactionClient, itemId: string, hash: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${itemId}:${hash}`}, 0))`;
   }
 
   private assertUnderGuestCap(others: number) {

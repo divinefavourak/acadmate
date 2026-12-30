@@ -17,7 +17,8 @@ class VisitorQuery {
 
 class ListCommentsQuery extends VisitorQuery {
   @IsOptional() @IsInt() @Min(1) @Max(50) @Type(() => Number) limit?: number = 20;
-  @IsOptional() @IsInt() @Min(0) @Type(() => Number) offset?: number = 0;
+  /** `nextCursor` from the page before. */
+  @IsOptional() @IsString() @MaxLength(100) cursor?: string;
 }
 
 class SetReactionDto {
@@ -97,7 +98,7 @@ export class BlogInteractionsController {
   ) {
     return this.interactions.listComments(
       slug,
-      { limit: query.limit ?? 20, offset: query.offset ?? 0 },
+      { limit: query.limit ?? 20, cursor: query.cursor },
       { userId: user?.id, visitorId: query.visitorId },
     );
   }

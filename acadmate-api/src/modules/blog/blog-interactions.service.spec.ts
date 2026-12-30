@@ -31,6 +31,8 @@ function setup() {
       update: asyncMock(COMMENT),
       deleteMany: asyncMock({ count: 1 }),
     },
+    $queryRaw: asyncMock([]),
+    $executeRaw: asyncMock(0),
     $transaction: jest.fn((run: (tx: unknown) => unknown): unknown => run(prisma)),
   };
   return { service: new BlogInteractionsService(prisma as never), prisma };
@@ -142,11 +144,30 @@ describe('comments', () => {
     prisma.blogComment.findMany.mockResolvedValue([
       { ...COMMENT, body: 'rude', deletedAt: new Date(), replies: [{ ...COMMENT, id: 'c2', parentId: 'c1' }] },
     ]);
-    const { comments } = await service.listComments('post', { limit: 20, offset: 0 }, {});
+    const { comments } = await service.listComments('post', { limit: 20 }, {});
 
     expect(comments[0]).toMatchObject({ deleted: true, body: null, author: null });
     expect(JSON.stringify(comments[0])).not.toContain('rude');
     expect(comments[0].replies[0]).toMatchObject({ id: 'c2', deleted: false, body: 'hello' });
+  });
+
+  it('hands back a cursor only when there is another page, and continues after it', async () => {
+    const { service, prisma } = setup();
+    const createdAt = new Date('2026-01-02T03:04:05.678Z');
+    const row = (id: string) => ({ ...COMMENT, id, createdAt, replies: [] });
+    prisma.blogComment.findMany.mockResolvedValue([row('c3'), row('c2'), row('c1')]);
+
+    const first = await service.listComments('post', { limit: 2 }, {});
+    expect(first.comments.map((c) => c.id)).toEqual(['c3', 'c2']);
+    expect(first.nextCursor).toBe('2026-01-02T03:04:05.678Z_c2');
+
+    prisma.blogComment.findMany.mockResolvedValue([row('c1')]);
+    const second = await service.listComments('post', { limit: 2, cursor: first.nextCursor! }, {});
+    expect(second.nextCursor).toBeNull();
+    const { where } = prisma.blogComment.findMany.mock.calls[1][0] as { where: { OR: unknown } };
+    expect(where.OR).toEqual([{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: 'c2' } }]);
+
+    await expect(service.listComments('post', { limit: 2, cursor: 'nope' }, {})).rejects.toThrow(BadRequestException);
   });
 
   it('lets only the author edit, admins included', async () => {

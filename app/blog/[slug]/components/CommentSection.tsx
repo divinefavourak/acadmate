@@ -32,7 +32,7 @@ function removeComment(threads: BlogThread[], id: string): BlogThread[] {
 export function CommentSection({ slug }: { slug: string }) {
   const [threads, setThreads] = useState<BlogThread[] | null>(null);
   const [total, setTotal] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -51,12 +51,12 @@ export function CommentSection({ slug }: { slug: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    listComments(slug, { limit: PAGE_SIZE, offset: 0 })
+    listComments(slug, { limit: PAGE_SIZE })
       .then((page) => {
         if (cancelled) return;
         setThreads(page.comments);
         setTotal(page.total);
-        setHasMore(page.comments.length < page.topLevelTotal);
+        setNextCursor(page.nextCursor);
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -67,18 +67,14 @@ export function CommentSection({ slug }: { slug: string }) {
   }, [slug, attempt]);
 
   async function loadMore() {
-    if (!threads || loadingMore) return;
+    if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     setFailed(false);
     try {
-      const page = await listComments(slug, { limit: PAGE_SIZE, offset: threads.length });
-      // Someone else's new comment shifts the pages, so skip any we already have.
-      setThreads((prev) => {
-        const seen = new Set((prev ?? []).map((t) => t.id));
-        return [...(prev ?? []), ...page.comments.filter((t) => !seen.has(t.id))];
-      });
+      const page = await listComments(slug, { limit: PAGE_SIZE, cursor: nextCursor });
+      setThreads((prev) => [...(prev ?? []), ...page.comments]);
       setTotal(page.total);
-      setHasMore(page.offset + page.comments.length < page.topLevelTotal);
+      setNextCursor(page.nextCursor);
     } catch {
       setFailed(true);
     } finally {
@@ -193,7 +189,7 @@ export function CommentSection({ slug }: { slug: string }) {
         </p>
       )}
 
-      {threads && hasMore && !failed && (
+      {threads && nextCursor && !failed && (
         <button
           type="button"
           onClick={loadMore}
