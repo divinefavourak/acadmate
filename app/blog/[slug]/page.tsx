@@ -93,7 +93,8 @@ export default async function BlogDetailPage({
           __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
         }}
       />
-      <BlogPostContent post={post} />
+      {/* Keyed so reactions and comments never carry over from another post. */}
+      <BlogPostContent key={post.slug} post={post} />
     </>
   );
 }
