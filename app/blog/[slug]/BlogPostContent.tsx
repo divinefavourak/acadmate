@@ -8,6 +8,8 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { categoryLabel, type BlogCategory } from "../categories";
+import { PostReactions } from "./components/PostReactions";
+import { CommentSection } from "./components/CommentSection";
 import { markdownComponents } from "@/app/components/markdownComponents";
 
 export interface BlogPostDetail {
@@ -114,7 +116,9 @@ export function BlogPostContent({ post }: { post: BlogPostDetail }) {
         </ReactMarkdown>
       </div>
 
-      <footer className="mt-16 pt-8 border-t border-black/5 dark:border-white/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <PostReactions slug={post.slug} />
+
+      <footer className="mt-10 pt-8 border-t border-black/5 dark:border-white/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Want this delivered to your inbox?{" "}
           <Link href="/dashboard/upgrade" className="text-brand-600 dark:text-brand-400 hover:text-brand-500 font-medium">
@@ -129,6 +133,8 @@ export function BlogPostContent({ post }: { post: BlogPostDetail }) {
           </Link>
         </div>
       </footer>
+
+      <CommentSection slug={post.slug} />
     </article>
   );
 }

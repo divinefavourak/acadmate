@@ -56,6 +56,9 @@ model User {
   referrals         User[]        @relation("Referrals")
   pushSubscriptions PushSubscription[]
   letters           StudentLetter[]
+  blogReactions        BlogReaction[]
+  blogComments         BlogComment[]
+  blogCommentReactions BlogCommentReaction[]
 
   @@index([email])
   @@index([phone])
@@ -783,10 +786,90 @@ model BlogPost {
 
   author User @relation("AuthoredBlogPosts", fields: [authorId], references: [id], onDelete: Cascade)
   emailCampaigns EmailCampaign[]
+  reactions      BlogReaction[]
+  comments       BlogComment[]
 
   @@index([publishedAt])
   @@index([category, publishedAt])
   @@map("blog_posts")
+}
+
+// ─── Blog reactions and comments ─────────────────────────────────────────────
+// Guests can react; only signed-in users can comment.
+
+enum BlogReactionType {
+  LIKE
+  LOVE
+  FIRE
+  INSIGHTFUL
+}
+
+// One reaction per person per post. `reactorKey` is "u:<userId>" or
+// "g:<visitorId>": a unique index on the nullable userId would let guests repeat.
+model BlogReaction {
+  id         String           @id @default(cuid())
+  postId     String
+  type       BlogReactionType
+  reactorKey String
+  userId     String?
+  ipHash     String? // guests only; keyed hash, never the IP itself
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  post BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, reactorKey])
+  @@index([postId, type])
+  @@index([postId, ipHash])
+  @@index([userId])
+  @@map("blog_reactions")
+}
+
+// Comments nest one level: a reply's parent is always a top-level comment.
+// `deletedAt` is set only when a comment has replies to keep; otherwise the row goes.
+model BlogComment {
+  id        String    @id @default(cuid())
+  postId    String
+  authorId  String
+  parentId  String?
+  body      String    @db.Text
+  editedAt  DateTime?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  post      BlogPost              @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author    User                  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent    BlogComment?          @relation("BlogCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   BlogComment[]         @relation("BlogCommentReplies")
+  reactions BlogCommentReaction[]
+
+  @@index([postId, parentId, createdAt])
+  @@index([parentId, createdAt])
+  @@index([authorId])
+  @@index([createdAt])
+  @@map("blog_comments")
+}
+
+model BlogCommentReaction {
+  id         String           @id @default(cuid())
+  commentId  String
+  type       BlogReactionType
+  reactorKey String
+  userId     String?
+  ipHash     String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  comment BlogComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, reactorKey])
+  @@index([commentId, type])
+  @@index([commentId, ipHash])
+  @@index([userId])
+  @@map("blog_comment_reactions")
 }
 
 // ─── Email campaigns ─────────────────────────────────────────────────────────
