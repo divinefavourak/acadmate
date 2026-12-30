@@ -10,6 +10,7 @@ import UserAvatar from "@/app/components/UserAvatar";
 import { genConfig } from "react-nice-avatar";
 import type { AvatarFullConfig } from "react-nice-avatar";
 import { clearReferral, readReferral } from "@/lib/referral";
+import { afterSignIn, takeReturnPath } from "@/lib/returnPath";
 import { DEPARTMENTS, NOT_PICKABLE_CODES, UTME_COMPULSORY_LABELS, UTME_PICKS } from "@/lib/utmeSubjects";
 
 interface Subject {
@@ -22,6 +23,7 @@ interface MeResponse {
   id: string;
   name: string | null;
   email: string;
+  role: string;
   onboardedAt: string | null;
   studentProfile: {
     id: string;
@@ -185,7 +187,7 @@ export default function OnboardingPage() {
         body: JSON.stringify(payload),
       });
       clearReferral();
-      router.replace("/dashboard");
+      router.replace(afterSignIn(me?.role ?? null, takeReturnPath()));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save onboarding. Please try again.");
       setSubmitting(false);

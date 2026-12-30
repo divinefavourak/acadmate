@@ -1,5 +1,7 @@
 "use client";
 
+import { storeReturnPath } from "@/lib/returnPath";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 const GOOGLE_URL = `${API_URL}/api/auth/google`;
 
@@ -7,6 +9,7 @@ const GOOGLE_URL = `${API_URL}/api/auth/google`;
  * "Continue with Google". It tells the API which site started the sign-in, so
  * Google sends the user back here: to beta.acadmate.com.ng before launch, or
  * to the live site. The API only honours origins in its ALLOWED_ORIGINS list.
+ * The page to return to afterwards (?callbackUrl=) waits in this tab.
  * The plain href still works without JavaScript; it returns to the API default.
  */
 export function GoogleButton() {
@@ -15,6 +18,7 @@ export function GoogleButton() {
       href={GOOGLE_URL}
       onClick={(e) => {
         e.preventDefault();
+        storeReturnPath(new URLSearchParams(window.location.search).get("callbackUrl"));
         window.location.href = `${GOOGLE_URL}?returnTo=${encodeURIComponent(window.location.origin)}`;
       }}
       className="flex w-full items-center justify-center gap-3 rounded-xl border-2 border-slate-300 bg-white px-4 py-3 font-semibold text-slate-900 transition-colors hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"

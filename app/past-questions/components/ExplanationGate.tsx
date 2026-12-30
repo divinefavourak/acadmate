@@ -60,7 +60,7 @@ export function ExplanationGate({ slug, anchor }: { slug: string; anchor?: strin
             Sign in
           </Link>
           <Link
-            href="/register"
+            href={`/register?callbackUrl=${encodeURIComponent(back)}`}
             className="rounded-md border border-black/10 dark:border-white/15 px-3.5 py-1.5 text-sm font-medium hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
           >
             Create a free account
