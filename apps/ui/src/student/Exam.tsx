@@ -3,11 +3,11 @@ import MathText from '@/app/components/MathText';
 import { previousWithPassage, splitPassage } from '@/lib/passage';
 import { api } from '../api';
 import { Brand, Dialog, Notice, clock, many, useAction, usePoll } from '../ui';
-import { answersKey, useAnswers } from './answers';
+import { answersKey, sendLate, useAnswers } from './answers';
 import { Calculator } from './Calculator';
 import { Result, type Me } from './Student';
 
-interface State { title: string; questions: number; minutes: number; phase: string; waiting: boolean; submitted: boolean; thisPc: boolean; late: 'waiting' | 'added' | 'left-out' | null; timeLeft: number | null }
+interface State { title: string; questions: number; minutes: number; phase: string; waiting: boolean; submitted: boolean; thisPc: boolean; handovers: number; late: 'waiting' | 'added' | 'left-out' | null; timeLeft: number | null }
 interface Question { id: string; text: string; image: string | null; subject: { id: string; name: string }; options: { id: string; label: string; text: string }[] }
 interface Paper { questions: Question[]; images: Record<string, { type: string; base64: string }>; answers: Record<string, string | null>; rev: number }
 
@@ -25,11 +25,16 @@ export function ExamScreen({ id, me, onLost, onExit, onLeave }: { id: string; me
     api<Paper>('GET', `${path}/paper`, { token: me.token }).then((p) => !stop && setPaper(p), (err) => !stop && setTrouble(err.message));
     return () => { stop = true; };
   }, [canFetch, paper, s?.at]);
+  const handovers = s?.handovers ?? 0;
+  const seen = useRef(0);
+  useEffect(() => {
+    if (!paper || !canFetch || handovers === seen.current) return;
+    api<Paper>('GET', `${path}/paper`, { token: me.token }).then((p) => { seen.current = handovers; setPaper(p); }, () => {});
+  }, [canFetch, paper, handovers, s?.at]);
 
-  // Answers this PC never managed to send are out of date once the student works elsewhere.
-  const key = answersKey(id, me.admissionNo);
+  // Moved to another PC: hand over what never left this one. Tries again at each poll until it is taken.
   const moved = s?.thisPc === false;
-  useEffect(() => { if (moved) { localStorage.removeItem(key); setPaper(null); } }, [moved, key]);
+  useEffect(() => { if (moved) { setPaper(null); void sendLate(id, me.admissionNo, me.token); } }, [moved, s?.at]);
 
   if (!s) return <Centre><h1>One moment…</h1>{state.error && <Notice>{state.error}</Notice>}</Centre>;
   if (s.submitted || s.phase === 'ended') {

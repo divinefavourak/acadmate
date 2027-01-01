@@ -330,13 +330,48 @@ test('answers that arrive after time is up wait for the admin', async (t) => {
   assert.equal((await s.call('POST', `${path}/late`, { token, body: { answers: { nope: 'x' } } })).data.code, 'bad-answer');
   assert.equal((await s.call('POST', `${path}/late`, { token, body: late })).status, 200);
   await s.call('POST', `${path}/late`, { token, body: { answers: { [questions[2].id]: right(2) } } });
-  assert.deepEqual([mine().detail.correct, mine().late.count, mine().late.status], [1, 1, 'waiting']);
+  assert.deepEqual([mine().detail.correct, mine().late.count, mine().late.status], [1, 2, 'waiting']);
   assert.equal(mine().late.afterMs, MIN);
 
   const decide = (who: string) => s.call('POST', `/api/exams/${exam}/late`, { token: who, body: { studentId: s.people[0].id, add: true } });
   assert.equal((await decide(s.teacher)).status, 403);
   assert.equal((await decide(s.admin)).status, 200);
-  assert.deepEqual([mine().detail.correct, mine().late.status], [2, 'added']);
+  assert.deepEqual([mine().detail.correct, mine().late.status], [3, 'added']);
+  assert.equal((await s.call('POST', `${path}/late`, { token, body: { answers: { [questions[3].id]: right(3) } } })).data.code, 'not-late', 'already decided');
   assert.equal((await decide(s.admin)).data.code, 'no-late');
   assert.equal((await s.call('GET', `${path}/state`, { token })).data.late, 'added');
+});
+
+test('a moved student gets the answers stuck on the old PC, and newer choices win', async (t) => {
+  const s = await school(t);
+  const exam = await s.makeExam();
+  s.school.openSignIn(exam);
+  const old = await s.signIn(0, 'old');
+  const path = `/api/student/exams/${exam}`;
+  const late = (token: string, answers: object) => s.call('POST', `${path}/late`, { token, body: { answers } });
+  await s.call('POST', `${path}/join`, { token: old });
+  s.school.start(exam);
+  const { questions: q } = (await s.call('GET', `${path}/paper`, { token: old })).data;
+  const pick = (i: number, n: number) => ({ [q[i].id]: q[i].options[n].id as string });
+  await s.call('POST', `${path}/answers`, { token: old, body: { rev: 1, answers: { ...pick(0, 0), ...pick(3, 0) } } });
+  s.time.now += MIN;
+  const spare = await s.signIn(0, 'new');
+  assert.equal((await late(spare, pick(1, 1))).data.code, 'not-late', 'never sat here');
+  s.school.move(exam, s.people[0].id);
+  s.time.now += MIN;
+  const paper = (await s.call('GET', `${path}/paper`, { token: spare })).data;
+  await s.call('POST', `${path}/answers`, { token: spare, body: { rev: paper.rev + 1, answers: pick(0, 2) } });
+
+  assert.equal((await late(old, { ...pick(0, 1), ...pick(1, 1), ...pick(3, 1) })).status, 200);
+  const saved = async () => (await s.call('GET', `${path}/paper`, { token: spare })).data.answers;
+  assert.deepEqual(await saved(), { ...pick(0, 2), ...pick(1, 1), ...pick(3, 1) });
+  assert.equal((await s.call('GET', `${path}/state`, { token: spare })).data.handovers, 1);
+  await s.call('POST', `${path}/answers`, { token: spare, body: { rev: paper.rev + 2, answers: pick(1, 3) } });
+  assert.deepEqual(await saved(), { ...pick(0, 2), ...pick(1, 3), ...pick(3, 1) });
+
+  // The same after time is up, but then the admin decides.
+  s.time.now += 60 * MIN;
+  s.school.tick();
+  await late(old, { ...pick(1, 0), ...pick(2, 1) });
+  assert.equal((s.school.results(exam) as any[])[0].late.count, 1);
 });

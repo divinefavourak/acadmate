@@ -403,7 +403,7 @@ export class School {
     const latest = [...this.sessions.values()].filter((s) => s.kind === 'student' && s.id === studentId).sort((a, b) => b.seenAt - a.seenAt)
       .find((s) => s.pcId !== this.exam(examId).room.seats[studentId]?.pcId);
     if (!latest) throw fail('sign-in-first', 'Ask the student to sign in on the new computer first.');
-    this.change(examId, (room) => rooms.moveTo(room, studentId, latest.pcId));
+    this.change(examId, (room) => rooms.moveTo(room, studentId, latest.pcId, this.now()));
   }
 
   private change(examId: string, step: (room: rooms.Room, now: number) => rooms.Room): void {
@@ -513,7 +513,7 @@ export class School {
     return {
       title, questions: questions.length, minutes: room.durationMs / 60_000, phase: room.phase, waiting: seat.waiting, submitted: seat.submittedAt !== null,
       late: (this.db.prepare('SELECT status FROM lateAnswers WHERE examId = ? AND studentId = ?').get(examId, student.id) as { status: string } | undefined)?.status ?? null,
-      thisPc: seat.pcId === student.pcId, timeLeft: rooms.timeLeft(room, student.id, this.now()),
+      thisPc: seat.pcId === student.pcId, handovers: seat.handovers ?? 0, timeLeft: rooms.timeLeft(room, student.id, this.now()),
     };
   }
 
@@ -557,19 +557,48 @@ export class School {
   }
 
   /**
-   * A PC that was cut off when time ran out still holds answers. The main PC can't
-   * know when they were picked, so they are kept aside for the admin to decide.
-   * Only the first delivery counts, and only from the PC the student sat at.
+   * Answers a PC still held when it was cut off. Only from a PC the student sat at.
+   *
+   * - The student was moved and is still writing: they go straight into the script.
+   * - The script is already handed in: the main PC can't know when they were picked,
+   *   so they are kept aside for the admin to decide.
+   *
+   * Anything the student has saved on a newer PC since the move always wins.
    */
   sendLate(student: Session, examId: string, input: { answers: Record<string, string | null> }): void {
     const exam = this.exam(examId);
     const seat = Object.hasOwn(exam.room.seats, student.id) ? exam.room.seats[student.id] : undefined;
-    if (!seat || seat.submittedAt === null || seat.submittedBy === 'student' || seat.pcId !== student.pcId) throw fail('not-late', 'There is nothing to send for this exam.');
-    const saved = this.answersOf(examId, student.id).answers;
-    const changed = this.readAnswers(exam, input.answers).filter(([questionId, optionId]) => (saved[questionId] ?? null) !== optionId);
+    const movedAt = seat?.left && Object.hasOwn(seat.left, student.pcId) ? seat.left[student.pcId] : null;
+    const writing = seat?.submittedAt === null;
+    if (!seat || seat.submittedBy === 'student' || (writing ? movedAt === null : movedAt === null && seat.pcId !== student.pcId)) {
+      throw fail('not-late', 'There is nothing to send for this exam.');
+    }
+    const saved = new Map((this.db.prepare('SELECT questionId, optionId, rev, savedAt FROM answers WHERE examId = ? AND studentId = ?').all(examId, student.id) as
+      { questionId: string; optionId: string | null; rev: number; savedAt: number }[]).map((r) => [r.questionId, r]));
+    const changed = this.readAnswers(exam, input.answers).filter(([questionId, optionId]) => {
+      const now = saved.get(questionId);
+      return (now?.optionId ?? null) !== optionId && !(now && movedAt !== null && now.savedAt > movedAt);
+    });
     if (!changed.length) return;
-    this.db.prepare('INSERT OR IGNORE INTO lateAnswers (examId, studentId, answers, arrivedAt) VALUES (?, ?, ?, ?)')
-      .run(examId, student.id, JSON.stringify(Object.fromEntries(changed)), this.now());
+
+    // Time ran out, but the next tick hasn't handed the script in yet. The PC tries again.
+    if (writing && !rooms.timeLeft(exam.room, student.id, this.now())) throw fail('try-again', 'The exam is being handed in.');
+    if (writing) {
+      // Keeps the old rev and time, so whatever the new PC saves next still wins.
+      const save = this.db.prepare('INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?, ?)');
+      transact(this.db, () => {
+        for (const [questionId, optionId] of changed) save.run(examId, student.id, questionId, optionId, saved.get(questionId)?.rev ?? 0, movedAt!);
+      });
+      this.change(examId, (room) => rooms.handOver(room, student.id));
+      return;
+    }
+    const before = this.db.prepare('SELECT answers, status FROM lateAnswers WHERE examId = ? AND studentId = ?').get(examId, student.id) as { answers: string; status: string } | undefined;
+    if (before && before.status !== 'waiting') throw fail('not-late', 'The admin has already decided about late answers.');
+    // Two PCs can both hold some. What came first stays, and the admin sees the latest arrival.
+    const all = { ...Object.fromEntries(changed), ...(before ? JSON.parse(before.answers) : {}) };
+    if (before && Object.keys(all).length === Object.keys(JSON.parse(before.answers)).length) return;
+    this.db.prepare('INSERT OR REPLACE INTO lateAnswers (examId, studentId, answers, arrivedAt) VALUES (?, ?, ?, ?)')
+      .run(examId, student.id, JSON.stringify(all), this.now());
   }
 
   /** Adds late answers to the script and marks it again, or leaves them out. */

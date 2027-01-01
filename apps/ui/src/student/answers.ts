@@ -5,7 +5,7 @@ type Answers = Record<string, string | null>;
 
 export const answersKey = (examId: string, admissionNo: string) => `answers:${examId}:${admissionNo}`;
 
-/** Once an exam is over, hands the main PC what never reached it. The admin decides whether it counts. */
+/** After a move, or once the exam is over, hands the main PC what never reached it from here. */
 export async function sendLate(examId: string, admissionNo: string, token: string): Promise<void> {
   const key = answersKey(examId, admissionNo);
   const answers = read(key);
@@ -30,6 +30,12 @@ export function useAnswers(key: string, path: string, token: string, start: { an
   const sending = useRef<Promise<void> | null>(null);
   const [unsaved, setUnsaved] = useState(Object.keys(waiting.current).length);
   const [refused, setRefused] = useState(false);
+  const picked = useRef(new Set(Object.keys(waiting.current)));
+
+  // The old PC handed over some answers after this one had opened. What was picked here stays.
+  useEffect(() => {
+    setAnswers((a) => ({ ...start.answers, ...Object.fromEntries(Object.entries(a).filter(([q]) => picked.current.has(q))) }));
+  }, [start]);
 
   const flush = useCallback((): Promise<void> => {
     if (sending.current) return sending.current;
@@ -62,6 +68,7 @@ export function useAnswers(key: string, path: string, token: string, start: { an
   const choose = useCallback((questionId: string, optionId: string) => {
     setAnswers((a) => ({ ...a, [questionId]: optionId }));
     waiting.current[questionId] = optionId;
+    picked.current.add(questionId);
     write(key, waiting.current);
     setUnsaved(Object.keys(waiting.current).length);
     void flush();

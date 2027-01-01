@@ -25,6 +25,10 @@ export interface Seat {
   extraMs: number;
   submittedAt: number | null;
   submittedBy: 'student' | 'admin' | 'time' | null;
+  /** PCs the student was moved away from, and when. */
+  left?: Record<string, number>;
+  /** How many times an old PC has handed over answers since. */
+  handovers?: number;
 }
 
 export interface Room {
@@ -99,11 +103,19 @@ export function admit(room: Room, studentId: string): Room {
 }
 
 /** Frees a student whose PC failed. Their answers and time carry on at the new PC. */
-export function moveTo(room: Room, studentId: string, pcId: string): Room {
+export function moveTo(room: Room, studentId: string, pcId: string, now: number): Room {
   const seat = sitting(room, studentId);
   const taken = Object.values(room.seats).some((s) => s.pcId === pcId && s.studentId !== studentId && s.submittedAt === null);
   if (taken) throw new EngineError('pc-in-use', 'Another student is using that computer.');
-  return withSeat(room, { ...seat, pcId });
+  const left = { ...seat.left, [seat.pcId]: now };
+  delete left[pcId];
+  return withSeat(room, { ...seat, pcId, left });
+}
+
+/** Tells the student's new PC that answers came from the old one. */
+export function handOver(room: Room, studentId: string): Room {
+  const seat = sitting(room, studentId);
+  return withSeat(room, { ...seat, handovers: (seat.handovers ?? 0) + 1 });
 }
 
 export function addTime(room: Room, minutes: number, studentId?: string): Room {
