@@ -308,7 +308,7 @@ export class School {
     }
     if (plan?.kind === 'mixed') {
       const parts = plan.parts ?? [];
-      const good = parts.length > 0 && parts.every((p) => this.packs.has(p.subjectId) && p.weight > 0) && new Set(parts.map((p) => p.subjectId)).size === parts.length;
+      const good = parts.length > 0 && parts.every((p) => this.packs.has(p.subjectId) && Number.isInteger(p.weight) && p.weight >= 1 && p.weight <= 100) && new Set(parts.map((p) => p.subjectId)).size === parts.length;
       if (!good || !['JAMB', 'WAEC', 'NECO'].includes(plan.exam)) throw fail('bad-plan', 'Choose the exam and its subjects.');
       if (!Number.isInteger(plan.count) || plan.count < 1 || plan.count > 300) throw fail('bad-count', 'Choose between 1 and 300 questions.');
       return drawMixed(plan, this.bank());
