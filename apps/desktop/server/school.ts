@@ -436,6 +436,8 @@ export class School {
     if (save) {
       this.setSetting('aliveAt', String(now));
       this.aliveSavedAt = now;
+      // PCs that were switched off without signing out.
+      for (const [key, s] of this.sessions) if (now - s.seenAt > SESSION_MS) this.sessions.delete(key);
     }
   }
 

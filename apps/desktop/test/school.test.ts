@@ -295,3 +295,14 @@ test('serves the screens, and nothing outside their folder', async (t) => {
   assert.equal((await get('/api/hello')).status, 200);
   assert.equal((await get('/api/staff')).status, 401);
 });
+
+test('forgets PCs that left without signing out', async (t) => {
+  const s = await school(t);
+  await s.signIn(0);
+  await s.signIn(1);
+  const kept = () => (s.school as unknown as { sessions: Map<string, unknown> }).sessions.size;
+  assert.ok(kept() >= 2);
+  s.time.now += 48 * 60 * MIN;
+  s.school.tick();
+  assert.equal(kept(), 0);
+});
