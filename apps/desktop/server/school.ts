@@ -205,14 +205,16 @@ export class School {
       | { id: string; name: string; secret: string }
       | undefined;
     await this.check(`student:${String(admissionNo).trim().toLowerCase()}`, String(pin).trim(), row?.secret, 'Wrong admission number or PIN.');
-    this.allowPc(pc);
+    this.allowSeat(row!.id, pc.address);
     return { token: this.newSession({ kind: 'student', id: row!.id, name: row!.name, role: null, ...pc }), name: row!.name };
   }
 
   private async check(who: string, typed: string, stored: string | undefined, message: string): Promise<void> {
+    // Names that don't exist have nothing to guess, so they aren't counted or kept.
+    if (!stored) throw fail('wrong', message);
     if (this.attempts.blocked(who, this.now())) throw fail('slow-down', 'Too many wrong tries. Wait one minute and try again.');
     this.attempts.add(who, this.now());
-    if (!stored || !(await checkSecret(typed, stored))) throw fail('wrong', message);
+    if (!(await checkSecret(typed, stored))) throw fail('wrong', message);
     this.attempts.clear(who);
   }
 
@@ -245,11 +247,12 @@ export class School {
     return new Set([...this.sessions.values()].filter((s) => s.kind === 'student' && s.seenAt > since).map((s) => s[by]));
   }
 
-  private allowPc(pc: Pc): void {
+  private allowSeat(studentId: string, address: string): void {
+    const who = { studentId, address };
     const connected = this.connected('address');
     const limit = this.options.computers();
-    if (rooms.pcAllowed(pc, connected, limit, null)) return;
-    if ([...this.exams.values()].some((e) => rooms.pcAllowed(pc, connected, limit, e.room))) return;
+    if (rooms.seatAllowed(who, connected, limit, null)) return;
+    if ([...this.exams.values()].some((e) => rooms.seatAllowed(who, connected, limit, e.room))) return;
     throw fail('too-many-pcs', `Your school's licence covers ${limit} computers, and they are all in use.`);
   }
 

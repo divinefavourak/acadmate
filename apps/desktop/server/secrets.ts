@@ -16,7 +16,7 @@ export async function checkSecret(text: string, stored: string): Promise<boolean
 
 export const newPin = (): string => String(randomInt(1_000_000)).padStart(6, '0');
 
-/** Slows down guessing: after 5 wrong tries a name waits a minute. */
+/** Slows down guessing: after 5 wrong tries a name waits a minute. Only for real accounts, which keeps it small. */
 export class Attempts {
   private readonly wrong = new Map<string, { count: number; until: number }>();
 
@@ -28,7 +28,6 @@ export class Attempts {
 
   /** Counted before the slow check, so tries sent together all count. */
   add(name: string, now: number): void {
-    if (this.wrong.size > 10_000) this.wrong.clear();
     this.wrong.set(name, { count: (this.wrong.get(name)?.count ?? 0) + 1, until: now + 60_000 });
   }
 

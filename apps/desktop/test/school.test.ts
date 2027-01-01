@@ -112,6 +112,23 @@ test('a clock reset by a flat battery does not give extra time', async (t) => {
   assert.equal(b.school.live(exam).students[0].timeLeft, 40 * MIN);
 });
 
+test('a clock set years ahead while the PC was off changes nothing either', async (t) => {
+  const s = await school(t);
+  const exam = await s.makeExam();
+  s.school.openSignIn(exam);
+  await s.call('POST', `/api/student/exams/${exam}/join`, { token: await s.signIn(0) });
+  s.school.start(exam);
+  s.time.now += 20 * MIN;
+  s.school.tick();
+  s.time.now = Date.parse('2035-01-01');
+  const b = await s.restart();
+  b.school.resume(exam);
+  assert.equal(b.school.live(exam).students[0].timeLeft, 40 * MIN);
+  s.time.now += 40 * MIN;
+  b.school.tick();
+  assert.equal(b.school.live(exam).phase, 'ended');
+});
+
 test('a late save never replaces a newer answer', async (t) => {
   const s = await school(t);
   const exam = await s.makeExam();
@@ -162,6 +179,19 @@ test('the computer limit counts PCs connected now, by address', async (t) => {
   await from(2, '10.0.0.3');
 });
 
+test('a student mid-exam can use a spare PC even when the room is full', async (t) => {
+  const s = await school(t, { computers: 2 });
+  const exam = await s.makeExam();
+  s.school.openSignIn(exam);
+  const from = (i: number, address: string) => s.school.studentSignIn(s.people[i].admissionNo, s.people[i].pin, { pcId: address, address });
+  const { token } = await from(0, '10.0.0.1');
+  await from(1, '10.0.0.2');
+  s.school.join(s.school.session(token)!, exam);
+  s.school.start(exam);
+  await assert.rejects(from(2, '10.0.0.3'), { code: 'too-many-pcs' });
+  await from(0, '10.0.0.3');
+});
+
 test('a silly amount of extra time is refused', async (t) => {
   const s = await school(t);
   const exam = await s.makeExam();
@@ -188,6 +218,7 @@ test('guessing a PIN is slowed down, even when tries arrive together', async (t)
   const guess = (pin: string) => s.call('POST', '/api/student/sign-in', { pc: 'x', body: { admissionNo: 'ss3/0', pin } });
   const tries = await Promise.all(Array.from({ length: 12 }, () => guess('wrong')));
   assert.equal(tries.filter((r) => r.status === 401).length, 5);
+  await Promise.all(Array.from({ length: 200 }, (_, i) => s.call('POST', '/api/student/sign-in', { body: { admissionNo: `fake${i}`, pin: '1' } })));
   assert.equal((await guess(s.people[0].pin)).status, 429);
   s.time.now += 2 * MIN;
   assert.equal((await guess(s.people[0].pin)).status, 200);
