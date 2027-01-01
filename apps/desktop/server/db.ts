@@ -39,6 +39,15 @@ const MIGRATIONS = [
     PRIMARY KEY (examId, studentId)
   ) STRICT;
   `,
+  // Answers that reached the main PC after the script was handed in.
+  `
+  CREATE TABLE lateAnswers (
+    examId TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE, studentId TEXT NOT NULL REFERENCES students(id),
+    answers TEXT NOT NULL, arrivedAt INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'added', 'left-out')),
+    PRIMARY KEY (examId, studentId)
+  ) STRICT;
+  `,
 ];
 
 export type Db = DatabaseSync;

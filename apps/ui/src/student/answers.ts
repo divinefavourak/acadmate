@@ -3,6 +3,22 @@ import { api, codeOf, OFFLINE } from '../api';
 
 type Answers = Record<string, string | null>;
 
+export const answersKey = (examId: string, admissionNo: string) => `answers:${examId}:${admissionNo}`;
+
+/** Once an exam is over, hands the main PC what never reached it. The admin decides whether it counts. */
+export async function sendLate(examId: string, admissionNo: string, token: string): Promise<void> {
+  const key = answersKey(examId, admissionNo);
+  const answers = read(key);
+  if (!Object.keys(answers).length) return;
+  try {
+    await api('POST', `/student/exams/${examId}/late`, { token, body: { answers } });
+  } catch (err) {
+    // Kept for the next try, unless the main PC has said it will never take them.
+    if (codeOf(err) !== 'not-late' && codeOf(err) !== 'bad-answer') return;
+  }
+  write(key, {});
+}
+
 /**
  * Saves each answer as it is picked. What the main PC hasn't confirmed is also
  * kept on this PC, so a dropped network, a reload or a crash loses nothing.

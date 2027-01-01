@@ -5,7 +5,7 @@ import { PHASE, type ExamSummary, type StaffMe } from './Staff';
 
 interface Row { id: string; name: string; admissionNo: string; status: 'missing' | 'ready' | 'waiting' | 'writing' | 'submitted'; connected: boolean; answered: number; timeLeft: number | null }
 type Live = ExamSummary & { students: Row[]; timeLeft: number | null };
-interface Mark { name: string; admissionNo: string; class: string; score: number; submittedBy: string; detail: { correct: number; unanswered: number; subjects: { name: string; correct: number; total: number }[] } }
+interface Mark { id: string; late: { count: number; afterMs: number; status: 'waiting' | 'added' | 'left-out' } | null; name: string; admissionNo: string; class: string; score: number; submittedBy: string; detail: { correct: number; unanswered: number; subjects: { name: string; correct: number; total: number }[] } }
 type Ask = { title: string; text: string; button: string; stop?: boolean; step: string; body?: object };
 
 const STATUS = { missing: 'Not here', ready: 'Ready', waiting: 'Waiting to be let in', writing: 'Writing', submitted: 'Submitted' };
@@ -100,19 +100,35 @@ export function ExamPage({ id, me, onOut, onBack }: { id: string; me: StaffMe; o
 const Step = ({ big, text, children }: { big: string; text: string; children: React.ReactNode }) => <><div><strong>{big}</strong><p>{text}</p></div><div className="row">{children}</div></>;
 
 function Results({ id, me, absent }: { id: string; me: StaffMe; absent: Row[] }) {
-  const { data, error } = usePoll(() => api<Mark[]>('GET', `/exams/${id}/results`, { token: me.token }), 30_000);
+  const { data, error, refresh } = usePoll(() => api<Mark[]>('GET', `/exams/${id}/results`, { token: me.token }), 5000);
+  const action = useAction();
+  const decide = (studentId: string, add: boolean) => action.run(async () => { await api('POST', `/exams/${id}/late`, { token: me.token, body: { studentId, add } }); refresh(); });
   if (!data) return error ? <Notice>{error}</Notice> : <p>One moment…</p>;
   const names = [...new Set(data.flatMap((r) => r.detail.subjects.map((s) => s.name)))];
   const average = data.length ? Math.round((data.reduce((n, r) => n + r.score, 0) / data.length) * 10) / 10 : 0;
+  const late = data.filter((r) => r.late?.status === 'waiting');
   return (
     <>
+      {late.length > 0 && (
+        <section className="late">
+          <h2>Answers that arrived late</h2>
+          <p>These computers were cut off when the exam ended, and sent their last answers once they were back. They don’t count unless an admin adds them.</p>
+          {action.error && <Notice>{action.error}</Notice>}
+          {late.map((r) => (
+            <div className="row" key={r.id}>
+              <span><b>{r.name}</b>: {many(r.late!.count, 'answer')}, {r.late!.afterMs < 60_000 ? 'less than a minute' : many(Math.round(r.late!.afterMs / 60_000), 'minute')} after the end</span>
+              {me.role === 'admin' && <><button className="main" disabled={action.busy} onClick={() => decide(r.id, true)}>Add to script</button><button disabled={action.busy} onClick={() => decide(r.id, false)}>Leave out</button></>}
+            </div>
+          ))}
+        </section>
+      )}
       {data.length > 0 && <p className="lead">{many(data.length, 'student')} sat it. The average is {average}%, the highest {data[0].score}% and the lowest {data[data.length - 1].score}%.</p>}
       <div className="scroll">
         <table>
           <thead><tr><th>Student</th><th>Class</th><th>Score</th>{names.map((n) => <th key={n}>{n}</th>)}<th>Not answered</th></tr></thead>
           <tbody>
             {data.map((r) => (
-              <tr key={r.admissionNo}><td>{r.name}<small>{r.admissionNo}</small></td><td>{r.class}</td><td><b>{r.score}%</b></td>
+              <tr key={r.admissionNo}><td>{r.name}<small>{r.admissionNo}{r.late?.status === 'added' && ', late answers added'}{r.late?.status === 'left-out' && ', late answers left out'}</small></td><td>{r.class}</td><td><b>{r.score}%</b></td>
                 {names.map((n) => { const s = r.detail.subjects.find((x) => x.name === n); return <td key={n}>{s ? `${s.correct} of ${s.total}` : ''}</td>; })}<td>{r.detail.unanswered}</td></tr>
             ))}
           </tbody>

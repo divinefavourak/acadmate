@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, codeOf } from '../api';
 import { Brand, Field, Form, Notice, many, useAction, usePoll } from '../ui';
+import { sendLate } from './answers';
 import { ExamScreen } from './Exam';
 
 export interface Me { token: string; name: string; admissionNo: string }
@@ -59,6 +60,9 @@ function Home({ me, onLost, onLeave }: { me: Me; onLost: () => void; onLeave: ()
   const [exam, setExam] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
   const list = usePoll(() => api<ExamRow[]>('GET', '/student/exams', { token: me.token }), 3000, onLost);
+  useEffect(() => {
+    for (const e of list.data ?? []) if (e.submitted) void sendLate(e.id, me.admissionNo, me.token);
+  }, [list.data, me]);
   const { error, run, busy } = useAction();
   const open = list.data?.filter((e) => !e.submitted && e.phase !== 'ended') ?? [];
 

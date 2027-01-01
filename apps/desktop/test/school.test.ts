@@ -306,3 +306,37 @@ test('forgets PCs that left without signing out', async (t) => {
   s.school.tick();
   assert.equal(kept(), 0);
 });
+
+test('answers that arrive after time is up wait for the admin', async (t) => {
+  const s = await school(t);
+  const exam = await s.makeExam();
+  s.school.openSignIn(exam);
+  const token = await s.signIn(0);
+  const other = await s.signIn(1);
+  const path = `/api/student/exams/${exam}`;
+  for (const who of [token, other]) await s.call('POST', `${path}/join`, { token: who });
+  s.school.start(exam);
+  const { questions } = (await s.call('GET', `${path}/paper`, { token })).data;
+  const right = (i: number) => questions[i].options.find((o: { text: string }) => o.text.startsWith('Option B')).id as string;
+  await s.call('POST', `${path}/answers`, { token, body: { rev: 1, answers: { [questions[0].id]: right(0) } } });
+  const late = { answers: { [questions[0].id]: right(0), [questions[1].id]: right(1) } };
+  assert.equal((await s.call('POST', `${path}/late`, { token, body: late })).data.code, 'not-late');
+  await s.call('POST', `${path}/submit`, { token: other });
+  s.time.now += 61 * MIN;
+  s.school.tick();
+
+  const mine = () => (s.school.results(exam) as any[]).find((r) => r.id === s.people[0].id);
+  assert.equal((await s.call('POST', `${path}/late`, { token: other, body: late })).data.code, 'not-late', 'handed in by the student');
+  assert.equal((await s.call('POST', `${path}/late`, { token, body: { answers: { nope: 'x' } } })).data.code, 'bad-answer');
+  assert.equal((await s.call('POST', `${path}/late`, { token, body: late })).status, 200);
+  await s.call('POST', `${path}/late`, { token, body: { answers: { [questions[2].id]: right(2) } } });
+  assert.deepEqual([mine().detail.correct, mine().late.count, mine().late.status], [1, 1, 'waiting']);
+  assert.equal(mine().late.afterMs, MIN);
+
+  const decide = (who: string) => s.call('POST', `/api/exams/${exam}/late`, { token: who, body: { studentId: s.people[0].id, add: true } });
+  assert.equal((await decide(s.teacher)).status, 403);
+  assert.equal((await decide(s.admin)).status, 200);
+  assert.deepEqual([mine().detail.correct, mine().late.status], [2, 'added']);
+  assert.equal((await decide(s.admin)).data.code, 'no-late');
+  assert.equal((await s.call('GET', `${path}/state`, { token })).data.late, 'added');
+});

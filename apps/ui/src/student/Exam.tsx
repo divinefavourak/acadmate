@@ -3,11 +3,11 @@ import MathText from '@/app/components/MathText';
 import { previousWithPassage, splitPassage } from '@/lib/passage';
 import { api } from '../api';
 import { Brand, Dialog, Notice, clock, many, useAction, usePoll } from '../ui';
-import { useAnswers } from './answers';
+import { answersKey, useAnswers } from './answers';
 import { Calculator } from './Calculator';
 import { Result, type Me } from './Student';
 
-interface State { title: string; questions: number; minutes: number; phase: string; waiting: boolean; submitted: boolean; thisPc: boolean; timeLeft: number | null }
+interface State { title: string; questions: number; minutes: number; phase: string; waiting: boolean; submitted: boolean; thisPc: boolean; late: 'waiting' | 'added' | 'left-out' | null; timeLeft: number | null }
 interface Question { id: string; text: string; image: string | null; subject: { id: string; name: string }; options: { id: string; label: string; text: string }[] }
 interface Paper { questions: Question[]; images: Record<string, { type: string; base64: string }>; answers: Record<string, string | null>; rev: number }
 
@@ -27,7 +27,7 @@ export function ExamScreen({ id, me, onLost, onExit, onLeave }: { id: string; me
   }, [canFetch, paper, s?.at]);
 
   // Answers this PC never managed to send are out of date once the student works elsewhere.
-  const key = `answers:${id}:${me.admissionNo}`;
+  const key = answersKey(id, me.admissionNo);
   const moved = s?.thisPc === false;
   useEffect(() => { if (moved) { localStorage.removeItem(key); setPaper(null); } }, [moved, key]);
 
@@ -37,6 +37,9 @@ export function ExamScreen({ id, me, onLost, onExit, onLeave }: { id: string; me
       <Centre>
         <h1>{s.submitted ? 'Your exam is submitted' : 'This exam is over'}</h1>
         {s.submitted && <p className="lead">Well done, {me.name.split(' ')[0]}. Your answers are on the main computer.</p>}
+        {s.late === 'waiting' && <Notice kind="info">Some of your answers arrived after time was up, because this computer was cut off. Your teacher will decide whether to count them.</Notice>}
+        {s.late === 'added' && <p>Your teacher has counted the answers that arrived late.</p>}
+        {s.late === 'left-out' && <p>Your teacher did not count the answers that arrived late.</p>}
         {s.submitted && <Result id={id} token={me.token} />}
         <div className="row"><button className="main" onClick={onLeave}>Finish and sign out</button><button onClick={onExit}>My exams</button></div>
       </Centre>
@@ -63,7 +66,7 @@ const Centre = ({ children }: { children: React.ReactNode }) => <main className=
 
 function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me; state: State & { at: number }; paper: Paper; offline: boolean; onSent: () => void }) {
   const path = `/student/exams/${id}`;
-  const { answers, choose, unsaved, refused, settle } = useAnswers(`answers:${id}:${me.admissionNo}`, path, me.token, paper);
+  const { answers, choose, unsaved, refused, settle } = useAnswers(answersKey(id, me.admissionNo), path, me.token, paper);
   const [at, setAt] = useState(0);
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState(false);
