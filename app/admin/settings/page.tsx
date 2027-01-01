@@ -6,6 +6,7 @@ import { apiClient, ApiError } from "@/lib/api/client";
 import EmailRemindersCard from "./EmailRemindersCard";
 import FreeQuotaCard from "./FreeQuotaCard";
 import PaymentCard from "./PaymentCard";
+import SchoolPricesCard from "./SchoolPricesCard";
 import UtmeDateCard from "./UtmeDateCard";
 import PushCard from "./PushCard";
 
@@ -145,6 +146,8 @@ export default function ExamSettingsPage() {
       <FreeQuotaCard />
 
       <PaymentCard />
+
+      <SchoolPricesCard />
 
       <UtmeDateCard />
 

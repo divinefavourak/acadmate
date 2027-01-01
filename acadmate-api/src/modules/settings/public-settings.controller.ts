@@ -14,4 +14,14 @@ export class PublicSettingsController {
   getUtmeDate() {
     return this.settingsService.getUtmeDate();
   }
+
+  @Get('school-prices')
+  @ApiOperation({ summary: 'Yearly school prices and the WhatsApp number to ask, for the /schools page' })
+  async getSchoolPrices() {
+    const [{ bands }, { whatsappNumber }] = await Promise.all([
+      this.settingsService.getSchoolPrices(),
+      this.settingsService.getPaymentDetails(),
+    ]);
+    return { bands, whatsappNumber }; // never the bank details
+  }
 }
