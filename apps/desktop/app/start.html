@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'" />
+    <title>Acadmate</title>
+    <style>
+      @font-face { font-family: Outfit; src: url(outfit.woff2); font-weight: 400 }
+      @font-face { font-family: Outfit; src: url(outfit-600.woff2); font-weight: 600 }
+      * { box-sizing: border-box }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f5f8fb; color: #0f1f2e; font: 400 18px/1.5 Outfit, sans-serif }
+      main { width: min(760px, 100vw - 48px); padding: 32px 0 }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 22px; margin-bottom: 40px }
+      h1 { font-size: 36px; line-height: 1.15; font-weight: 600; margin: 0 0 10px }
+      p { margin: 0 0 22px; color: #4f6173; max-width: 60ch }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+      button, input { font: inherit; border-radius: 12px; border: 1.5px solid #cfdae5; background: #fff; color: inherit; padding: 12px 20px }
+      button { cursor: pointer }
+      button:hover:not(:disabled) { border-color: #0874d4 }
+      button:disabled { opacity: .55; cursor: default }
+      :focus-visible { outline: 3px solid #ffc83d; outline-offset: 2px }
+      .big { display: flex; flex-direction: column; text-align: left; padding: 26px }
+      .big b { display: block; font-size: 23px; font-weight: 600; margin-bottom: 4px }
+      .big span, small { color: #4f6173 }
+      .list { display: grid; gap: 10px; margin-bottom: 26px }
+      .list button { text-align: left }
+      .list b { font-weight: 600; display: block }
+      form { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 26px }
+      input { flex: 1 1 260px; border-color: #9fb2c4 }
+      .main { background: #0874d4; border-color: #0874d4; color: #fff }
+      .plain { border: 0; background: none; padding: 0; color: #085dab; text-decoration: underline }
+      label { flex-basis: 100%; font-weight: 600 }
+      [role=alert]:not(:empty) { background: #fdecec; color: #8e1b1b; border-radius: 10px; padding: 12px 16px }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand"><img src="mark.svg" width="38" height="38" alt="" />Acadmate</div>
+      <p role="alert" id="problem"></p>
+      <section id="choose" hidden>
+        <h1>What is this computer for?</h1>
+        <p>A school has one main computer. All the others are student computers.</p>
+        <div class="two">
+          <button class="big" id="main"><b>Main computer</b><span>Keeps the questions, students and results. The admin runs exams from here.</span></button>
+          <button class="big" id="student"><b>Student computer</b><span>Students sign in here. It connects to the main computer.</span></button>
+        </div>
+      </section>
+      <section id="find" hidden>
+        <h1 id="finding">Looking for the main computer…</h1>
+        <p>Both computers must be on the same network, and Acadmate must be open on the main one.</p>
+        <div class="list" id="list"></div>
+        <form id="type">
+          <label for="address">Or type its address</label>
+          <input id="address" placeholder="192.168.1.5" autocomplete="off" spellcheck="false" />
+          <button class="main">Connect</button>
+        </form>
+        <button class="plain" id="back">This is not a student computer</button>
+      </section>
+    </main>
+    <script src="start.js"></script>
+  </body>
+</html>

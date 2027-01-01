@@ -3,6 +3,7 @@ import { api } from '../api';
 import { Brand, Field, Form, Notice, many, useAction, usePoll } from '../ui';
 import { ExamPage } from './ExamPage';
 import { NewExam } from './NewExam';
+import { LicenceWarning, SchoolPage, type MainPc } from './SchoolPage';
 import { Students } from './Students';
 
 export interface StaffMe { token: string; name: string; role: 'admin' | 'teacher' }
@@ -12,7 +13,7 @@ export const PHASE = { prepared: 'Ready to open', signin: 'Sign-in open', runnin
 const saved = (): StaffMe | null => {
   try { return JSON.parse(sessionStorage.getItem('staff') ?? 'null'); } catch { return null; }
 };
-type View = { name: 'exams' | 'new' | 'students' | 'staff' } | { name: 'exam'; id: string };
+type View = { name: 'exams' | 'new' | 'students' | 'staff' | 'school' } | { name: 'exam'; id: string };
 
 export function Staff() {
   const [me, setMe] = useState<StaffMe | null>(saved);
@@ -22,20 +23,27 @@ export function Staff() {
     else sessionStorage.removeItem('staff');
     setMe(next);
   };
-  if (!me) return <Door onDone={change} />;
-  const out = () => change(null);
-  const tab = (name: 'exams' | 'students' | 'staff', label: string) => (
+  if (!me) return <Door onDone={(next) => { if (next.role !== 'admin' && (view.name === 'school' || view.name === 'staff')) setView({ name: 'exams' }); change(next); }} />;
+  return <Inside key={me.token} me={me} view={view} setView={setView} out={() => change(null)} />;
+}
+
+function Inside({ me, view, setView, out }: { me: StaffMe; view: View; setView: (v: View) => void; out: () => void }) {
+  const pc = usePoll(() => api<MainPc>('GET', '/licence', { token: me.token }), 3000, out);
+  const admin = me.role === 'admin';
+  const tab = (name: 'exams' | 'students' | 'staff' | 'school', label: string) => (
     <button className={view.name === name || (name === 'exams' && (view.name === 'new' || view.name === 'exam')) ? 'on' : ''} onClick={() => setView({ name })}>{label}</button>
   );
   return (
     <div className="page">
       <header className="bar">
         <Brand />
-        <nav aria-label="Main">{tab('exams', 'Exams')}{tab('students', 'Students')}{me.role === 'admin' && tab('staff', 'Staff')}</nav>
+        <nav aria-label="Main">{tab('exams', 'Exams')}{tab('students', 'Students')}{admin && tab('staff', 'Staff')}{admin && tab('school', 'School')}</nav>
         <span className="who">{me.name}</span>
         <button onClick={() => { void api('POST', '/staff/sign-out', { token: me.token }).catch(() => {}); out(); }}>Sign out</button>
       </header>
       <main className="wide">
+        {pc.data?.licence && <LicenceWarning licence={pc.data.licence} admin={admin} />}
+        {view.name === 'school' && admin && <SchoolPage me={me} pc={pc.data} error={pc.error} refresh={pc.refresh} />}
         {view.name === 'exams' && <Exams me={me} onOut={out} onNew={() => setView({ name: 'new' })} onOpen={(id) => setView({ name: 'exam', id })} />}
         {view.name === 'new' && <NewExam me={me} onDone={(id) => setView({ name: 'exam', id })} onCancel={() => setView({ name: 'exams' })} />}
         {view.name === 'exam' && <ExamPage key={view.id} id={view.id} me={me} onOut={out} onBack={() => setView({ name: 'exams' })} />}

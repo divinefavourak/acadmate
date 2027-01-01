@@ -1,0 +1,58 @@
+name: Build Windows app
+
+# Makes the installer, then installs and opens it on a real Windows machine.
+# The installer is attached to the run for 14 days.
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['apps/**', '.github/workflows/build-windows.yml']
+  pull_request:
+    paths: ['apps/**', '.github/workflows/build-windows.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            apps/ui/package-lock.json
+            apps/desktop/package-lock.json
+      - run: npm ci
+        working-directory: apps/ui
+      - run: npm run build
+        working-directory: apps/ui
+      - run: npm ci --ignore-scripts
+        working-directory: apps/desktop
+      - run: npm test
+        working-directory: apps/desktop
+      - run: npm run build
+        working-directory: apps/desktop
+      - run: npm run installer
+        working-directory: apps/desktop
+      - name: Install it and open it as a main computer
+        working-directory: apps/desktop
+        run: ./installer/check.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: Acadmate-Setup
+          path: apps/desktop/release/Acadmate-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14

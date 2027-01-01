@@ -1,13 +1,30 @@
 # Windows app
 
-`server/` runs on the school's main PC. Student PCs reach it over the school network, with no internet.
+One installer for both jobs. On first opening, a PC becomes the school's **main computer** or a **student computer**. Student PCs reach the main PC over the school network, with no internet.
 
-    npm test        # Node 24 or later, nothing to install
-    npm start       # build apps/ui first, then open http://localhost:4700/staff
-    npm run load    # 100 students sitting one exam
+    npm ci --ignore-scripts
+    npm test
+    npm run load        # 100 students sitting one exam
+    npm run dev         # the server alone, without a licence; build apps/ui first
+    npm run build       # puts the app in dist/
+    npm run installer   # makes the installer; on Windows
 
-- `db.ts`: one SQLite file, using the SQLite built into Node.
+GitHub builds the installer, installs it and opens it for every change (`build-windows.yml`).
+
+**server/**, on the main PC:
+
+- `start.ts`: starts everything. `main.ts` is the same for developing.
 - `school.ts`: staff, classes, students, exams and results. Every rule is here, not in the routes.
+- `licensing.ts`: activates online, downloads questions, then works offline from the signed licence.
+- `discovery.ts`: lets student PCs find the main PC.
+- `db.ts`: one SQLite file, using the SQLite built into Node.
 - `screens.ts`: serves the built screens from `apps/ui`.
-- `main.ts`: starts it all.
 - `http.ts`: the routes. Student PCs ask for news every 2 seconds, which copes with bad networks better than a held-open connection.
+
+**app/**, the window around it:
+
+- `main.ts`: the window, the exam lock on student PCs, and closing safely.
+- `start.html`: what this PC is for, and finding the main PC.
+- `config.ts`: where data is kept, `C:\ProgramData\Acadmate`.
+
+To build against another licence service, set `ACADMATE_API` and `ACADMATE_LICENCE_PUBLIC_KEY` before `npm run build`.

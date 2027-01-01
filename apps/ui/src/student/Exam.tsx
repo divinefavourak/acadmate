@@ -7,6 +7,8 @@ import { answersKey, sendLate, useAnswers } from './answers';
 import { Calculator } from './Calculator';
 import { Result, type Me } from './Student';
 
+declare global { interface Window { acadmatePc?: { lock: (on: boolean) => void } } }
+
 interface State { title: string; questions: number; minutes: number; phase: string; waiting: boolean; submitted: boolean; thisPc: boolean; handovers: number; late: 'waiting' | 'added' | 'left-out' | null; timeLeft: number | null }
 interface Question { id: string; text: string; image: string | null; subject: { id: string; name: string }; options: { id: string; label: string; text: string }[] }
 interface Paper { questions: Question[]; images: Record<string, { type: string; base64: string }>; answers: Record<string, string | null>; rev: number }
@@ -89,6 +91,8 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
   const go = (n: number) => setAt(Math.min(paper.questions.length - 1, Math.max(0, n)));
   const mark = () => setMarked((m) => { const next = new Set(m); if (!next.delete(q.id)) next.add(q.id); return next; });
   const ask = () => { setError(''); setAsking(true); };
+  // In the Windows app, the exam fills the screen until it is handed in.
+  useEffect(() => { window.acadmatePc?.lock(true); return () => window.acadmatePc?.lock(false); }, []);
   const main = useRef<HTMLDivElement>(null);
   useEffect(() => { main.current?.scrollTo(0, 0); }, [at]);
 
