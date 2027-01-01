@@ -1,5 +1,7 @@
 /** Everything the main PC does. The routes in http.ts only call this. */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, renameSync } from 'node:fs';
+import { backup } from 'node:sqlite';
 import {
   EngineError, belongsTo, drawMixed, drawMock, forStudent, latestTime, mark, openPack, orderFor, room as rooms,
   type PackContents, type PackQuestion, type QuestionMeta, type Result,
@@ -60,7 +62,7 @@ export interface SchoolOptions {
 const fail = (code: string, message: string) => new EngineError(code, message);
 
 export class School {
-  private readonly db: Db;
+  private db: Db;
   private readonly packs = new Map<string, PackContents>();
   private readonly exams = new Map<string, Exam>();
   private readonly sessions = new Map<string, Session>();
@@ -92,9 +94,7 @@ export class School {
   static async open(options: SchoolOptions): Promise<School> {
     const school = new School(options);
     try {
-      for (const row of school.db.prepare('SELECT data, key FROM packs').all() as { data: Uint8Array; key: Uint8Array }[]) {
-        school.keepPack(await openPack(new Uint8Array(row.data), new Uint8Array(row.key)));
-      }
+      await school.loadPacks();
       school.loadExams();
     } catch (err) {
       school.close();
@@ -105,6 +105,71 @@ export class School {
 
   close(): void {
     this.db.close();
+  }
+
+  private async loadPacks(): Promise<void> {
+    for (const row of this.db.prepare('SELECT data, key FROM packs').all() as { data: Uint8Array; key: Uint8Array }[]) {
+      this.keepPack(await openPack(new Uint8Array(row.data), new Uint8Array(row.key)));
+    }
+  }
+
+  // ─── Backups ───────────────────────────────────────────────────────────────
+
+  /** Everything except the question packs, which can be downloaded again. */
+  async copyTo(file: string): Promise<{ students: number; exams: number }> {
+    await backup(this.db, file);
+    const copy = openDb(file);
+    try {
+      copy.exec('DELETE FROM packs; PRAGMA journal_mode = DELETE; VACUUM;');
+      const count = (table: string) => (copy.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+      return { students: count('students'), exams: count('exams') };
+    } finally {
+      copy.close();
+    }
+  }
+
+  /** Swaps in a restored database. The one in use moves to `aside`. Everyone signs in again. */
+  async replaceWith(file: string, aside: string): Promise<void> {
+    const next = openDb(file);
+    try {
+      const { quick_check: state } = next.prepare('PRAGMA quick_check').get() as { quick_check: string };
+      if (state !== 'ok' || !next.prepare("SELECT 1 FROM staff WHERE role = 'admin'").get()) throw fail('bad-backup', 'This backup is damaged. Choose another one.');
+      // This PC's own licence, questions and clock are newer than the backup's.
+      const set = next.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value');
+      const keep = (this.setting('licence') ? ['licence', 'licenceKey', 'licenceStopped', 'updatedAt'] : []).concat('clockAhead');
+      for (const name of keep) set.run(name, this.setting(name) ?? '');
+      set.run('aliveAt', String(this.now()));
+      // A new PC's drives have other letters, so the folder is chosen again there.
+      for (const name of ['backupFolder', 'backedUpAt', 'backedUpOutsideAt']) set.run(name, this.setting(name) ?? '');
+      const add = next.prepare('INSERT OR REPLACE INTO packs VALUES (?, ?, ?, ?)');
+      for (const p of this.db.prepare('SELECT subjectId, version, data, key FROM packs').iterate() as Iterable<Record<string, any>>) add.run(p.subjectId, p.version, p.data, p.key);
+      next.exec('PRAGMA journal_mode = DELETE');
+    } finally {
+      next.close();
+    }
+    // Nothing may run between closing the old one and opening the new one, so no awaits here.
+    const { file: current } = this.options;
+    this.db.close();
+    try {
+      renameSync(current, aside);
+      renameSync(file, current);
+      this.db = openDb(current);
+    } catch (err) {
+      if (existsSync(aside)) renameSync(aside, current);
+      this.db = openDb(current);
+      throw err;
+    }
+    this.sessions.clear();
+    this.exams.clear();
+    this.loadExams();
+  }
+
+  lastResultAt(): number {
+    return (this.db.prepare('SELECT max(submittedAt) AS at FROM results').get() as { at: number | null }).at ?? 0;
+  }
+
+  examRunning(): boolean {
+    return [...this.exams.values()].some((e) => e.room.phase === 'running');
   }
 
   now(): number {

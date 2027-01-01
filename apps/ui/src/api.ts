@@ -20,16 +20,29 @@ function pcId(): string {
 }
 
 export async function api<T = unknown>(method: 'GET' | 'POST', path: string, o: { token?: string; body?: unknown; timeout?: number } = {}): Promise<T> {
-  let res: Response;
+  return send<T>(path, o.timeout ?? 10_000, {
+    method,
+    headers: { 'content-type': 'application/json', 'x-pc-id': pcId(), ...(o.token ? { authorization: `Bearer ${o.token}` } : {}) },
+    body: method === 'POST' ? JSON.stringify(o.body ?? {}) : undefined,
+  });
+}
+
+/** A backup file, sent as it is. */
+export function upload<T>(path: string, file: File, o: { token?: string; licenceKey: string }): Promise<T> {
+  // A header holds plain characters only. No licence key has any others.
+  const key = o.licenceKey.replace(/[^\x20-\x7e]/g, '');
+  return send<T>(path, 300_000, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream', 'x-licence-key': key, ...(o.token ? { authorization: `Bearer ${o.token}` } : {}) },
+    body: file,
+  });
+}
+
+async function send<T>(path: string, timeout: number, how: RequestInit): Promise<T> {
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), o.timeout ?? 10_000);
+  const timer = setTimeout(() => stop.abort(), timeout);
   try {
-    res = await fetch(`/api${path}`, {
-      method,
-      signal: stop.signal,
-      headers: { 'content-type': 'application/json', 'x-pc-id': pcId(), ...(o.token ? { authorization: `Bearer ${o.token}` } : {}) },
-      body: method === 'POST' ? JSON.stringify(o.body ?? {}) : undefined,
-    });
+    const res = await fetch(`/api${path}`, { ...how, signal: stop.signal });
     const data = await res.json();
     if (!res.ok) throw new ApiError(data.code, data.message);
     return data as T;

@@ -18,6 +18,7 @@ GitHub builds the installer, installs it and opens it for every change (`build-w
 - `licensing.ts`: activates online, downloads questions, then works offline from the signed licence.
 - `discovery.ts`: lets student PCs find the main PC.
 - `db.ts`: one SQLite file, using the SQLite built into Node.
+- `backups.ts`, `backup-file.ts`: a daily backup, and bringing one back. Each file is locked with the licence key. Question packs are left out, as they download again.
 - `screens.ts`: serves the built screens from `apps/ui`.
 - `http.ts`: the routes. Student PCs ask for news every 2 seconds, which copes with bad networks better than a held-open connection.
 

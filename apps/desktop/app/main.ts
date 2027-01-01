@@ -178,6 +178,11 @@ ipcMain.handle('forget', (event) => {
   choice++;
   saveConfig({ mode: null, server: null });
 });
+ipcMain.handle('pick-folder', async (event) => {
+  if (readConfig().mode !== 'main' || event.senderFrame !== window?.webContents.mainFrame || !isOurs(event.senderFrame?.url ?? '')) throw new Error('not allowed');
+  const { filePaths } = await dialog.showOpenDialog(window!, { title: 'Choose where backups go', properties: ['openDirectory', 'createDirectory'] });
+  return filePaths[0] ?? '';
+});
 ipcMain.on('lock', (event, on: unknown) => {
   if (readConfig().mode === 'student' && event.senderFrame === window?.webContents.mainFrame && isOurs(event.senderFrame?.url ?? '')) lock(on === true);
 });
