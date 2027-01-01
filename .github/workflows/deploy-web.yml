@@ -35,7 +35,7 @@ jobs:
       ACADMATE_TARGET: cloudflare
       NEXT_TELEMETRY_DISABLED: '1'
       # Public values, baked into the client bundle at build time.
-      NEXT_PUBLIC_API_URL: https://api.akanbi.dev
+      NEXT_PUBLIC_API_URL: https://api.acadmate.com.ng
       NEXT_PUBLIC_SITE_URL: https://acadmate.com.ng
     steps:
       - name: Check required secrets
