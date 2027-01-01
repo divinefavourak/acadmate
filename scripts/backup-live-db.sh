@@ -31,8 +31,8 @@ name="acadmate-$(date +%Y-%m-%d-%H%M%S)"
 part="$DIR/$name.partial"
 trap 'rm -f "$part"' EXIT
 
-db="$(remote "docker ps --filter label=com.docker.compose.service=db --format '{{.Names}}' | grep -i acadmate | head -1")" || fail "couldn't reach $SERVER"
-[ -n "$db" ] || fail "no running Acadmate database on $SERVER"
+db="$(remote "docker ps --filter label=com.docker.compose.service=db --format '{{.Names}}' | grep -i acadmate | head -1")" || true # its exit code isn't reliable, see below
+[ -n "$db" ] || fail "couldn't reach $SERVER, or its Acadmate database isn't running"
 
 echo "Copying $DB_NAME from $SERVER ($db)…"
 # The server's SSH gateway can drop the end of a large file and still report success, or report an error after
@@ -54,8 +54,9 @@ mv "$part" "$DIR/$name.dump"
 echo "Saved $DIR/$name.dump ($(du -h "$DIR/$name.dump" | cut -f1), $tables tables, $users users)"
 
 if [ "${1:-}" = --with-settings ]; then
-  folder="$(remote "docker inspect -f '{{ index .Config.Labels \"com.docker.compose.project.working_dir\" }}' $db")"
-  remote "cat '$folder/acadmate-api/.env.production'" > "$DIR/$name.env" || { rm -f "$DIR/$name.env"; fail "the database is saved, but .env.production couldn't be read"; }
+  folder="$(remote "docker inspect -f '{{ index .Config.Labels \"com.docker.compose.project.working_dir\" }}' $db")" || true
+  remote "cat '$folder/acadmate-api/.env.production' && echo '# end of file'" > "$DIR/$name.env" || true
+  grep -q '^# end of file$' "$DIR/$name.env" || { rm -f "$DIR/$name.env"; fail "the database is saved, but .env.production couldn't be read"; }
   echo "Saved $DIR/$name.env. It holds passwords and keys."
 fi
 
