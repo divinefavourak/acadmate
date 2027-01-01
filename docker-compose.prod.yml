@@ -59,6 +59,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+    # Without a limit, Docker keeps every log line until the disk is full.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     networks:
       - acadmate_net
 

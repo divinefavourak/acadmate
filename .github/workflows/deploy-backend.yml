@@ -145,6 +145,10 @@ jobs:
           # Deterministic update (reset, not pull); pull ONLY the api image, which
           # the image job just pushed, so db + redis stay up. Nothing is built here; schema is applied at boot via prisma db push
           # (Dockerfile CMD), so there is no separate migrate step.
+          # Then old API images go: they filled the server's disk and took the site down.
+          # An old image loses its name once :latest moves on, so they are found by the
+          # label the build adds. Prune never removes an image a container uses, and other
+          # apps' images don't have this label. Older versions stay on GHCR.
           out="$(ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
             "$SSH_USER@$SSH_HOST" \
             "set -e; cd $DEPLOY_PATH \
@@ -153,7 +157,9 @@ jobs:
               && docker compose -f docker-compose.prod.yml pull api \
               && docker compose -f docker-compose.prod.yml up -d api \
               && docker compose -f docker-compose.prod.yml ps \
-              && echo __DEPLOY_OK__" 2>&1)" || true
+              && echo __DEPLOY_OK__ \
+              && { docker image prune -af --filter label=org.opencontainers.image.source=https://github.com/divinefavourak/acadmate \
+                | tail -1 || true; df -h / | tail -1; }" 2>&1)" || true
           printf '%s\n' "$out"
           if ! printf '%s\n' "$out" | grep -q '__DEPLOY_OK__'; then
             echo "::error::Deploy did not reach the success marker — remote command failed (see output above)."
