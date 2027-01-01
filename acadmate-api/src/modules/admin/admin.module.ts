@@ -20,6 +20,7 @@ import { AdminSettingsController } from './settings/admin-settings.controller';
 import { AdminEmailRemindersController } from './settings/admin-email-reminders.controller';
 import { AdminEmailsController } from './emails/admin-emails.controller';
 import { AdminFreeQuotaController } from './settings/admin-free-quota.controller';
+import { AdminSchoolPricesController } from './settings/admin-school-prices.controller';
 import { AdminPaymentController } from './settings/admin-payment.controller';
 import { AdminUtmeDateController } from './settings/admin-utme-date.controller';
 import { AdminPushController } from './settings/admin-push.controller';
@@ -50,6 +51,7 @@ import { EngagementModule } from '../engagement/engagement.module';
     AdminEmailsController,
     AdminFreeQuotaController,
     AdminPaymentController,
+    AdminSchoolPricesController,
     AdminUtmeDateController,
     AdminPushController,
     AdminNotesController,

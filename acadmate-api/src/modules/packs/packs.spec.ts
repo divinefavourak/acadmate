@@ -67,20 +67,22 @@ describe('building packs', () => {
 
   function setup(rows: object[]) {
     const packs: Record<string, any>[] = [];
+    const of = (kind: string) => packs.filter((p) => p.kind === kind);
     const prisma = {
       subject: { findMany: async () => [{ id: 's', code: 'PHY', name: 'Physics' }] },
       topic: { findMany: async () => [] },
       question: { findMany: async () => rows },
       questionPack: {
-        findFirst: async () => packs[packs.length - 1] ?? null,
+        findFirst: async ({ where }: { where: { kind: string } }) => of(where.kind).pop() ?? null,
         create: async ({ data }: { data: Record<string, unknown> }) => packs.push(data),
-        deleteMany: async ({ where }: { where: { version: { lte: number } } }) => {
-          for (let i = packs.length - 1; i >= 0; i--) if (packs[i].version <= where.version.lte) packs.splice(i, 1);
+        deleteMany: async ({ where }: { where: { kind: string; version: { lte: number } } }) => {
+          for (let i = packs.length - 1; i >= 0; i--) if (packs[i].kind === where.kind && packs[i].version <= where.version.lte) packs.splice(i, 1);
         },
       },
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     };
-    return { service: new PacksService(prisma as never, upload), packs, rows };
+    const settings = { getFreeQuota: async () => ({ enabled: true, perSubject: 3 }) };
+    return { service: new PacksService(prisma as never, upload, settings as never), packs, rows, of };
   }
 
   it('leaves out broken questions and puts pictures inside', async () => {
@@ -99,15 +101,15 @@ describe('building packs', () => {
   });
 
   it('makes a new version only when something changed, and keeps two', async () => {
-    const { service, packs, rows } = setup([question('1')]);
+    const { service, of, rows } = setup([question('1')]);
     await service.buildAll();
     expect((await service.buildAll())?.unchanged).toBe(1);
-    expect(packs).toHaveLength(1);
+    expect(of('FULL')).toHaveLength(1);
     for (const id of ['2', '3']) {
       rows.push(question(id));
       await service.buildAll();
     }
-    expect(packs.map((p) => p.version)).toEqual([2, 3]);
+    expect(of('FULL').map((p) => p.version)).toEqual([2, 3]);
   });
 
   it('looks again for a picture that was missing', async () => {
@@ -121,11 +123,24 @@ describe('building packs', () => {
   });
 
   it('keeps the old pack when pictures cannot be downloaded right now', async () => {
-    const { service, packs, rows } = setup([question('1')]);
+    const { service, of, rows } = setup([question('1')]);
     await service.buildAll();
     respond(503);
     rows.push(question('2', { imageUrl: CLOUD }));
     expect((await service.buildAll())?.failed).toHaveLength(1);
-    expect(packs.map((p) => p.version)).toEqual([1]);
+    expect(of('FULL').map((p) => p.version)).toEqual([1]);
+  });
+
+  it('gives Free students a small, fixed sample without Post-UTME papers', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => question(`q${i}`, i % 2 ? { examType: 'POST_UTME' } : {}));
+    const first = setup(rows);
+    await first.service.buildAll();
+    const sample = () => openPack(first.of('SAMPLE')[0].data, first.of('SAMPLE')[0].key).questions;
+    expect(first.of('FULL')[0].questionCount).toBe(30);
+    expect(sample()).toHaveLength(3);
+    expect(sample().every((q) => q.examType === 'JAMB')).toBe(true);
+    const again = setup([...rows].reverse());
+    await again.service.buildAll();
+    expect(openPack(again.of('SAMPLE')[0].data, again.of('SAMPLE')[0].key).questions.map((q) => q.id)).toEqual(sample().map((q) => q.id));
   });
 });

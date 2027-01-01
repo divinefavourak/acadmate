@@ -1,11 +1,12 @@
 /**
- * The signed licence file a school's main PC keeps. The app checks it offline
- * with the public key, so nothing here may depend on the database.
- * Format: ACL1.<payload as base64url JSON>.<Ed25519 signature as base64url>
+ * The signed files the apps keep: a school's licence and a student's pass. They
+ * are checked offline with the public key, so nothing here may depend on the
+ * database. Format: <ACL1 or ACP1>.<payload as base64url JSON>.<Ed25519 signature as base64url>
  */
 import { createPrivateKey, createPublicKey, generateKeyPairSync, KeyObject, randomInt, sign, verify } from 'crypto';
 
-const PREFIX = 'ACL1';
+const LICENCE = 'ACL1';
+const PASS = 'ACP1';
 /** After a licence ends the school can still start exams for this long. */
 export const GRACE_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -24,19 +25,37 @@ export interface LicencePayload {
 
 export type LicenceStatus = 'active' | 'grace' | 'ended' | 'not-started' | 'wrong-pc';
 
-export function signLicence(payload: LicencePayload, privateKey: KeyObject): string {
-  const body = `${PREFIX}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}`;
+/** What a linked student app may do until `validUntil`, when it must go online again. */
+export interface PassPayload {
+  deviceId: string;
+  userId: string;
+  name: string | null;
+  plan: 'FREE' | 'PREMIUM';
+  /** When Premium ends. Null with PREMIUM: no end date. */
+  premiumUntil: string | null;
+  issuedAt: string;
+  validUntil: string;
+}
+
+// The prefix is part of what's signed, so a pass can't be passed off as a licence.
+export const signLicence = (payload: LicencePayload, key: KeyObject) => signFile(LICENCE, payload, key);
+export const signPass = (payload: PassPayload, key: KeyObject) => signFile(PASS, payload, key);
+/** The contents if we signed it and nothing was changed, else null. */
+export const readLicence = (file: string, key: KeyObject) => readFile<LicencePayload>(LICENCE, file, key);
+export const readPass = (file: string, key: KeyObject) => readFile<PassPayload>(PASS, file, key);
+
+function signFile(prefix: string, payload: object, privateKey: KeyObject): string {
+  const body = `${prefix}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}`;
   return `${body}.${sign(null, Buffer.from(body), privateKey).toString('base64url')}`;
 }
 
-/** The contents if we signed it and nothing was changed, else null. */
-export function readLicence(file: string, publicKey: KeyObject): LicencePayload | null {
+function readFile<T>(prefix: string, file: string, publicKey: KeyObject): T | null {
   const parts = file.trim().split('.');
-  if (parts.length !== 3 || parts[0] !== PREFIX) return null;
+  if (parts.length !== 3 || parts[0] !== prefix) return null;
   try {
     const signed = Buffer.from(`${parts[0]}.${parts[1]}`);
     if (!verify(null, signed, publicKey, Buffer.from(parts[2], 'base64url'))) return null;
-    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as LicencePayload;
+    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as T;
   } catch {
     return null;
   }

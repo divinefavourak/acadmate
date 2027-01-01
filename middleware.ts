@@ -33,6 +33,7 @@ const ROUTE_POLICY = {
     // gate is independent and must list them explicitly.
     "/privacy",
     "/terms",
+    "/schools",
     "/forum",
     "/api/forum",
     // Public JAMB past-question pages (SEO): hub, subject and year pages, and
@@ -67,6 +68,7 @@ const ROUTE_POLICY = {
     "/api",
     "/dashboard",
     "/exam",
+    "/link",
     "/my-flags",
     "/onboarding",
     "/prose",

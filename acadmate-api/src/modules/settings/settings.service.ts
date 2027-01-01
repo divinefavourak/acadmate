@@ -92,6 +92,16 @@ export const DEFAULT_PAYMENT_DETAILS: PaymentDetails = {
   whatsappNumber: '2349031843486',
 };
 
+// What schools pay for a year of the Windows app, by number of computers.
+export const SCHOOL_PRICES_KEY = 'school_prices';
+export const MAX_SCHOOL_BANDS = 10;
+
+export interface SchoolPriceBand {
+  /** Covers schools with up to this many computers. */
+  upTo: number;
+  priceNaira: number;
+}
+
 /** True for a real "YYYY-MM-DD" date (not 2027-13-01 or 2027-02-30). */
 export function isCalendarDate(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -278,6 +288,25 @@ export class SettingsService {
       accountNumber: digits(v.accountNumber, d.accountNumber),
       whatsappNumber: digits(v.whatsappNumber, d.whatsappNumber),
     };
+  }
+
+  // ─── School prices ─────────────────────────────────────────────────────────
+
+  /** Smallest band first. Empty until the owner sets prices. */
+  async getSchoolPrices(): Promise<{ bands: SchoolPriceBand[] }> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: SCHOOL_PRICES_KEY } });
+    const bands = (row?.value as { bands?: SchoolPriceBand[] } | undefined)?.bands;
+    return { bands: Array.isArray(bands) ? bands : [] };
+  }
+
+  async setSchoolPrices(input: SchoolPriceBand[]): Promise<{ bands: SchoolPriceBand[] }> {
+    const bands = input.map(({ upTo, priceNaira }) => ({ upTo, priceNaira })).sort((a, b) => a.upTo - b.upTo);
+    if (new Set(bands.map((b) => b.upTo)).size !== bands.length) {
+      throw new BadRequestException('Two prices have the same number of computers.');
+    }
+    const value = { bands } as unknown as Prisma.InputJsonObject;
+    await this.prisma.appSetting.upsert({ where: { key: SCHOOL_PRICES_KEY }, create: { key: SCHOOL_PRICES_KEY, value }, update: { value } });
+    return { bands };
   }
 
   // ─── UTME date (countdown) ─────────────────────────────────────────────────
