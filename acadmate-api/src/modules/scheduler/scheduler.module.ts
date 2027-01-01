@@ -5,9 +5,10 @@ import { PastQuestionsModule } from '../past-questions/past-questions.module';
 import { EngagementModule } from '../engagement/engagement.module';
 import { PushModule } from '../push/push.module';
 import { PremiumModule } from '../premium/premium.module';
+import { PacksModule } from '../packs/packs.module';
 
 @Module({
-  imports: [ExamsModule, PastQuestionsModule, EngagementModule, PushModule, PremiumModule],
+  imports: [ExamsModule, PastQuestionsModule, EngagementModule, PushModule, PremiumModule, PacksModule],
   providers: [SchedulerService],
 })
 export class SchedulerModule {}

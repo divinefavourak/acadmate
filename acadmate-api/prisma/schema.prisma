@@ -53,6 +53,7 @@ model User {
   triggeredNotifications AdminNotification[] @relation("NotificationTriggeredBy")
   generatedTokens AccessToken[] @relation("GeneratedTokens")
   redeemedTokens  AccessToken[] @relation("RedeemedToken")
+  issuedLicences  SchoolLicence[]
   authoredBlogPosts BlogPost[]    @relation("AuthoredBlogPosts")
   topicNoteReads    TopicNoteRead[]
   forumThreads      ForumThread[] @relation("AuthoredThreads")
@@ -109,6 +110,66 @@ model AccessToken {
   @@index([generatedById])
   @@index([usedById])
   @@map("access_tokens")
+}
+
+/// A school's yearly licence for the Windows app. One main PC uses it at a time.
+model SchoolLicence {
+  id           String    @id @default(cuid())
+  key          String    @unique
+  school       String
+  contactName  String?
+  contactPhone String?
+  computers    Int // student PCs connected at once
+  startsAt     DateTime
+  endsAt       DateTime
+  revokedAt    DateTime?
+  note         String?
+  issuedById   String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  issuedBy    User?               @relation(fields: [issuedById], references: [id], onDelete: SetNull)
+  activations LicenceActivation[]
+
+  @@index([endsAt])
+  @@map("school_licences")
+}
+
+/// Which main PC a licence is on. Moving it sets releasedAt and leaves the row as history.
+model LicenceActivation {
+  id          String    @id @default(cuid())
+  licenceId   String
+  machineId   String
+  machineName String?
+  appVersion  String?
+  activatedAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  releasedAt  DateTime?
+
+  licence SchoolLicence @relation(fields: [licenceId], references: [id], onDelete: Cascade)
+
+  @@index([licenceId, releasedAt])
+  @@map("licence_activations")
+}
+
+/// One subject's questions for the apps: gzipped JSON, encrypted with its own key.
+model QuestionPack {
+  id            String   @id @default(cuid())
+  subjectId     String
+  version       Int
+  sourceHash    String // of the questions it was made from; unchanged means no new version
+  questionCount Int
+  leftOut       Int      @default(0) // questions whose picture couldn't be used
+  size          Int
+  sha256        String // of `data`, so the app can check its download
+  key           Bytes
+  data          Bytes
+  createdAt     DateTime @default(now())
+
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectId, version])
+  @@map("question_packs")
 }
 
 model Account {
@@ -187,6 +248,7 @@ model Subject {
   questions                 Question[]
   examTemplateSubjects      ExamTemplateSubject[]
   courseSubjectCombinations CourseSubjectCombination[]
+  packs                     QuestionPack[]
 
   @@index([isActive])
   @@map("subjects")
