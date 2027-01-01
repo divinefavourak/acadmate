@@ -12,6 +12,7 @@ import { PushSettingPanel } from "@/app/components/PushNotifications";
 import { useUser } from "@/app/context/UserContext";
 import { PremiumBadge } from "@/app/components/PremiumBadge";
 import type { AvatarFullConfig } from "react-nice-avatar";
+import { premiumDate } from "@/lib/premiumDate";
 import { NOT_PICKABLE_CODES, UTME_COMPULSORY_LABELS, UTME_PICKS } from "@/lib/utmeSubjects";
 
 interface UserProfile {
@@ -20,6 +21,7 @@ interface UserProfile {
   email: string;
   role: string;
   plan?: "FREE" | "PREMIUM";
+  premiumUntil?: string | null;
   createdAt?: string;
   studentProfile: {
     id: string;
@@ -261,7 +263,17 @@ export default function ProfilePage() {
             <div className="flex justify-between items-center py-2 border-b border-slate-200 dark:border-slate-800">
               <span className="text-sm text-slate-500 dark:text-slate-400">Plan</span>
               {profile?.plan === "PREMIUM" ? (
-                <PremiumBadge />
+                <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                  <PremiumBadge />
+                  {profile.premiumUntil && (
+                    <>
+                      <span className="text-sm font-medium">until {premiumDate(profile.premiumUntil)}</span>
+                      <Link href="/dashboard/upgrade" className="text-sm font-semibold text-brand-600 dark:text-brand-400 hover:underline">
+                        Renew
+                      </Link>
+                    </>
+                  )}
+                </span>
               ) : (
                 <span className="flex items-center gap-3">
                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">

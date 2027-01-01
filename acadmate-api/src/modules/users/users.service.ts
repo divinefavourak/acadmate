@@ -2,6 +2,8 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException }
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
+import { PremiumService } from '../premium/premium.service';
+import { premiumDate } from '../premium/premium-time';
 import { MAX_REWARDED_REFERRALS, REFERRAL_BONUS } from '../quota/quota.service';
 
 // Unambiguous characters (no 0/O, 1/I/L) so a code read aloud still works.
@@ -22,6 +24,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventsService,
+    private readonly premium: PremiumService,
   ) {}
 
   // GET /users/me — mirrors /api/me
@@ -34,6 +37,7 @@ export class UsersService {
         email: true,
         role: true,
         plan: true,
+        premiumUntil: true,
         onboardedAt: true,
         createdAt: true,
         studentProfile: {
@@ -274,7 +278,7 @@ export class UsersService {
     if (token.usedById) throw new BadRequestException('This access code has already been used.');
     if (token.revokedAt) throw new BadRequestException('This access code has been revoked. Please contact support.');
 
-    await this.prisma.$transaction(async (tx) => {
+    const { until, renewal } = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.accessToken.updateMany({
         where: { id: token.id, usedById: null, revokedAt: null },
         data: { usedById: userId, usedAt: new Date() },
@@ -284,19 +288,19 @@ export class UsersService {
         if (current?.revokedAt) throw new BadRequestException('This access code has been revoked. Please contact support.');
         throw new BadRequestException('This access code has already been used.');
       }
-      await tx.user.update({ where: { id: userId }, data: { plan: 'PREMIUM' } });
+      return this.premium.addYear(tx, userId, token.id);
     });
-    this.events.record('premium_granted', userId, { via: 'code' });
+    this.events.record('premium_granted', userId, { via: 'code', renewal });
 
-    return { success: true, message: 'Access code redeemed successfully! You now have Premium access.' };
+    return { success: true, premiumUntil: until, message: `Code accepted. You have Premium until ${premiumDate(until)}.` };
   }
 
   async getMyPlan(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { plan: true },
+      select: { plan: true, premiumUntil: true },
     });
     if (!user) throw new NotFoundException('User not found');
-    return { plan: user.plan };
+    return { plan: user.plan, premiumUntil: user.premiumUntil };
   }
 }

@@ -147,14 +147,14 @@ export default function HomeLandingContent({
           <h2 id="pricing-heading" className={H2}>
             <span data-draw="under-back">Start free.</span>
           </h2>
-          <p className="mt-9 max-w-sm text-xl leading-snug">Go Premium with one payment. It’s not a subscription.</p>
+          <p className="mt-9 max-w-sm text-xl leading-snug">Go Premium for a year with one payment. Nothing renews by itself.</p>
           <div className="mt-12 grid gap-5 md:mt-20 md:grid-cols-2">
             <Plan name="Free" price="₦0" features={FREE} className="bg-white">
               <Link href="/register" className="keycap keycap-blue">
                 Create free account
               </Link>
             </Plan>
-            <Plan name="Premium" price="One payment" features={PREMIUM} className="bg-navy-900 text-white">
+            <Plan name="Premium" price="One year" features={PREMIUM} className="bg-navy-900 text-white">
               <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="keycap [--focus:white]">
                 Ask the price on WhatsApp
               </a>

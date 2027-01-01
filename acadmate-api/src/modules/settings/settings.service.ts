@@ -73,7 +73,7 @@ export const MAX_FREE_PER_SUBJECT = 200;
 export const PAYMENT_DETAILS_KEY = 'payment_details';
 
 export interface PaymentDetails {
-  /** One payment, in naira. Null until the owner sets it. */
+  /** One year of Premium, in naira. Null until the owner sets it. */
   priceNaira: number | null;
   bankName: string;
   accountName: string;

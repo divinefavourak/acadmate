@@ -5,6 +5,7 @@ import { PastQuestionsService } from '../past-questions/past-questions.service';
 import { EngagementService } from '../engagement/engagement.service';
 import { EmailCampaignsService } from '../engagement/email-campaigns.service';
 import { PushService } from '../push/push.service';
+import { PremiumService } from '../premium/premium.service';
 
 @Injectable()
 export class SchedulerService {
@@ -16,6 +17,7 @@ export class SchedulerService {
     private readonly engagement: EngagementService,
     private readonly campaigns: EmailCampaignsService,
     private readonly push: PushService,
+    private readonly premium: PremiumService,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -74,6 +76,26 @@ export class SchedulerService {
       await this.campaigns.sendDueBatch();
     } catch (err) {
       this.logger.error('sendEmailCampaigns cron failed', err instanceof Error ? err.stack : String(err));
+    }
+  }
+
+  /** Students whose year is over go back to Free. */
+  @Cron(CronExpression.EVERY_HOUR)
+  async endExpiredPremium() {
+    try {
+      await this.premium.endExpired();
+    } catch (err) {
+      this.logger.error('endExpiredPremium cron failed', err instanceof Error ? err.stack : String(err));
+    }
+  }
+
+  /** Emails 30 days and 7 days before Premium ends, and once it has. */
+  @Cron('0 9 * * *', { name: 'premiumReminders', timeZone: 'Africa/Lagos' })
+  async sendPremiumReminders() {
+    try {
+      await this.premium.sendRenewalReminders();
+    } catch (err) {
+      this.logger.error('sendPremiumReminders cron failed', err instanceof Error ? err.stack : String(err));
     }
   }
 

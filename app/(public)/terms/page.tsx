@@ -25,7 +25,7 @@ export default function TermsPage() {
 
         <h1 className="text-3xl font-bold mb-2">Terms of Service</h1>
         <p className="text-slate-500 dark:text-slate-400 text-sm mb-10">
-          Last updated: May 31, 2026
+          Last updated: January 1, 2027
         </p>
 
         <div className="prose prose-slate dark:prose-invert max-w-none space-y-8">
@@ -103,6 +103,13 @@ export default function TermsPage() {
               included in each tier will be displayed at the point of purchase. All fees are
               stated in Nigerian Naira (NGN) and are non-refundable unless we are unable to
               deliver the promised service.
+            </p>
+            <p className="mt-3">
+              Each Premium payment covers one year, starting when we switch it on. If you renew
+              before your year ends, the new year is added after it. Premium doesn&rsquo;t renew
+              by itself and we never charge you automatically. When it ends, your account becomes
+              Free and you keep your scores and history. Students who had Premium before yearly
+              pricing began get one further year at no cost, counted from the day it began.
             </p>
           </section>
 

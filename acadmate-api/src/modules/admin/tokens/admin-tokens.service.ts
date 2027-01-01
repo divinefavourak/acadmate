@@ -1,8 +1,10 @@
-import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EventsService } from '../../events/events.service';
 import { PushService } from '../../push/push.service';
+import { PremiumService } from '../../premium/premium.service';
+import { premiumDate } from '../../premium/premium-time';
 
 function generateCode(): string {
   // Avoids visually ambiguous chars (0/O, 1/I)
@@ -19,7 +21,7 @@ const TOKEN_LIST_SELECT = {
   createdAt: true,
   usedAt: true,
   revokedAt: true,
-  usedBy: { select: { id: true, name: true, email: true } },
+  usedBy: { select: { id: true, name: true, email: true, plan: true, premiumUntil: true } },
   generatedBy: { select: { id: true, name: true } },
 } as const;
 
@@ -29,6 +31,7 @@ export class AdminTokensService {
     private readonly prisma: PrismaService,
     private readonly events: EventsService,
     private readonly push: PushService,
+    private readonly premium: PremiumService,
   ) {}
 
   async generateToken(adminId: string, note?: string) {
@@ -50,14 +53,15 @@ export class AdminTokensService {
   }
 
   /**
-   * Make a student Premium after checking their payment receipt. It records a
-   * token already redeemed by them, so the grant shows on this page and the
-   * usual Revoke button undoes it.
+   * Give a student a year of Premium after checking their payment receipt. It
+   * records a code already redeemed by them, so the grant shows on this page
+   * and the usual Revoke button undoes it. Someone who still has Premium gets
+   * another year only when `renew` is set, so a repeated click can't add two.
    */
-  async grantByEmail(adminId: string, email: string, note?: string) {
+  async grantByEmail(adminId: string, email: string, note?: string, renew = false) {
     const matches = await this.prisma.user.findMany({
       where: { email: { equals: email.trim(), mode: 'insensitive' } },
-      select: { id: true, name: true, email: true, plan: true },
+      select: { id: true, name: true, email: true },
       take: 2,
     });
     if (matches.length === 0) {
@@ -67,41 +71,37 @@ export class AdminTokensService {
       throw new ConflictException('More than one account matches that email. Type it exactly as the student signed up.');
     }
     const user = matches[0];
-    if (user.plan === 'PREMIUM') {
-      throw new ConflictException(`${user.email} already has Premium.`);
-    }
-
     const label = `Granted by email${note?.trim() ? `: ${note.trim()}` : ''}`;
-    return this.prisma.$transaction(async (tx) => {
-      // A student can hold one redeemed token (usedById is unique). If an
-      // earlier one was revoked, switch that back on instead of adding another.
-      const existing = await tx.accessToken.findUnique({ where: { usedById: user.id } });
-      // Same fields as listTokens, so the page can show this token even when
-      // it's an old one outside the newest-first list.
-      const token = existing
-        ? await tx.accessToken.update({
-            where: { id: existing.id },
-            data: { revokedAt: null, note: existing.note ? `${existing.note} · ${label}` : label },
-            select: TOKEN_LIST_SELECT,
-          })
-        : await tx.accessToken.create({
-            data: {
-              code: await this.freeCode(tx),
-              note: label,
-              generatedById: adminId,
-              usedById: user.id,
-              usedAt: new Date(),
-            },
-            select: TOKEN_LIST_SELECT,
-          });
-      await tx.user.update({ where: { id: user.id }, data: { plan: 'PREMIUM' } });
-      return { granted: true, user: { id: user.id, name: user.name, email: user.email }, token };
-    }).then((r) => {
-      this.events.record('premium_granted', user.id, { via: 'grant' });
-      // The student is usually away when this happens (they paid, then waited).
-      void this.push.notifyPremiumGranted(user.id);
-      return r;
+
+    const { token, until, renewal } = await this.prisma.$transaction(async (tx) => {
+      const current = await this.premium.lock(tx, user.id);
+      if (current.active && current.until && !renew) {
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'ALREADY_PREMIUM', // the error filter passes this on to the admin page
+          message: `${user.email} has Premium until ${premiumDate(current.until)}.`,
+        });
+      }
+      const created = await tx.accessToken.create({
+        data: {
+          code: await this.freeCode(tx),
+          note: label,
+          generatedById: adminId,
+          usedById: user.id,
+          usedAt: new Date(),
+        },
+        select: { id: true },
+      });
+      const added = await this.premium.addYear(tx, user.id, created.id);
+      // Same fields as listTokens, so the page can show this code straight away.
+      const row = await tx.accessToken.findUniqueOrThrow({ where: { id: created.id }, select: TOKEN_LIST_SELECT });
+      return { token: row, ...added };
     });
+
+    this.events.record('premium_granted', user.id, { via: 'grant', renewal });
+    // The student is usually away when this happens (they paid, then waited).
+    void this.push.notifyPremiumGranted(user.id);
+    return { granted: true, user, premiumUntil: until, token };
   }
 
   private async freeCode(tx: Prisma.TransactionClient): Promise<string> {
@@ -135,33 +135,15 @@ export class AdminTokensService {
     return { deleted: true };
   }
 
+  /** Takes back what's left of the time this code paid for. Other codes the student paid for still count. */
   async revokeToken(tokenId: string) {
-    await this.prisma.$transaction(async (tx) => {
-      const token = await tx.accessToken.findUnique({ where: { id: tokenId } });
-      if (!token) throw new NotFoundException('Token not found');
-      if (token.revokedAt) throw new BadRequestException('Token is already revoked');
-
-      const updated = await tx.accessToken.update({ where: { id: tokenId }, data: { revokedAt: new Date() } });
-      if (updated.usedById) {
-        await tx.user.update({ where: { id: updated.usedById }, data: { plan: 'FREE' } });
-      }
-    });
-
+    await this.prisma.$transaction((tx) => this.premium.revokeCode(tx, tokenId));
     return { revoked: true };
   }
 
+  /** Gives back the time that was left when the code was revoked. */
   async reactivateToken(tokenId: string) {
-    await this.prisma.$transaction(async (tx) => {
-      const token = await tx.accessToken.findUnique({ where: { id: tokenId } });
-      if (!token) throw new NotFoundException('Token not found');
-      if (!token.revokedAt) throw new BadRequestException('Token is not revoked');
-
-      const updated = await tx.accessToken.update({ where: { id: tokenId }, data: { revokedAt: null } });
-      if (updated.usedById) {
-        await tx.user.update({ where: { id: updated.usedById }, data: { plan: 'PREMIUM' } });
-      }
-    });
-
+    await this.prisma.$transaction((tx) => this.premium.reactivateCode(tx, tokenId));
     return { reactivated: true };
   }
 }
