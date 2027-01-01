@@ -6,6 +6,7 @@ import { EngagementService } from '../engagement/engagement.service';
 import { EmailCampaignsService } from '../engagement/email-campaigns.service';
 import { PushService } from '../push/push.service';
 import { PremiumService } from '../premium/premium.service';
+import { PacksService } from '../packs/packs.service';
 
 @Injectable()
 export class SchedulerService {
@@ -18,6 +19,7 @@ export class SchedulerService {
     private readonly campaigns: EmailCampaignsService,
     private readonly push: PushService,
     private readonly premium: PremiumService,
+    private readonly packs: PacksService,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -76,6 +78,16 @@ export class SchedulerService {
       await this.campaigns.sendDueBatch();
     } catch (err) {
       this.logger.error('sendEmailCampaigns cron failed', err instanceof Error ? err.stack : String(err));
+    }
+  }
+
+  /** New question packs for the apps, for subjects that changed since the last ones. */
+  @Cron('30 3 * * *', { name: 'questionPacks', timeZone: 'Africa/Lagos' })
+  async buildQuestionPacks() {
+    try {
+      await this.packs.buildAll();
+    } catch (err) {
+      this.logger.error('buildQuestionPacks cron failed', err instanceof Error ? err.stack : String(err));
     }
   }
 

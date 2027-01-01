@@ -30,6 +30,8 @@ import { EventsModule } from './modules/events/events.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PushModule } from './modules/push/push.module';
+import { LicencesModule } from './modules/licences/licences.module';
+import { PacksModule } from './modules/packs/packs.module';
 import { HealthController } from './health.controller';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { CacheModule } from './cache/cache.module';
@@ -74,6 +76,8 @@ import { CacheModule } from './cache/cache.module';
     ReferralsModule,
     PushModule,
     NotificationsModule,
+    LicencesModule,
+    PacksModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
