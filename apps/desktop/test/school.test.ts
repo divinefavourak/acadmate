@@ -249,7 +249,7 @@ test('bad requests are refused, not crashed on', async (t) => {
   assert.equal((await send('{}', 'text/plain')).status, 409);
   assert.equal((await send('{}')).status, 401);
   assert.equal((await send(JSON.stringify({ username: 'x'.repeat(2e6) })).then((r) => r.status, () => 413)), 413);
-  for (const plan of [undefined, {}, { kind: 'mixed' }, { kind: 'mock', subjectIds: ['mth'] }, { kind: 'mixed', exam: 'JAMB', count: 5, parts: [{ subjectId: 'nope', weight: 1 }] }]) {
+  for (const plan of [undefined, {}, { kind: 'mixed' }, { kind: 'mock', subjectIds: ['mth'] }, { kind: 'mixed', exam: 'JAMB', count: 5, parts: [{ subjectId: 'nope', weight: 1 }] }, ...[1e307, 0, '1'].map((weight) => ({ kind: 'mixed', exam: 'JAMB', count: 5, parts: [{ subjectId: 'mth', weight }, { subjectId: 'phy', weight }] }))]) {
     assert.equal((await s.call('POST', '/api/exams', { token: s.teacher, body: { title: 'x', classIds: [s.classId], shuffle: false, showResults: 'at-once', plan } })).status, 409);
   }
   assert.equal((await s.call('GET', '/api/nope')).status, 404);
