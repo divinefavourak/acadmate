@@ -210,6 +210,7 @@ export default function TokensPage() {
             }}
             placeholder="student@example.com"
             aria-label="Student email"
+            disabled={granting}
             className="flex-1 min-w-64 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-brand-500"
           />
           <input
@@ -218,6 +219,7 @@ export default function TokensPage() {
             onChange={(e) => setGrantNote(e.target.value)}
             placeholder="Note (optional, e.g. ₦3,000 Moniepoint 25 Nov)"
             aria-label="Note"
+            disabled={granting}
             className="flex-1 min-w-64 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-brand-500"
           />
           <button

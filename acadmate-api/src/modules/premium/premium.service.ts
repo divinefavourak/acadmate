@@ -54,8 +54,7 @@ export class PremiumService {
 
   /** Takes back the unused part of a code's time. Later codes move up to fill the gap. */
   async revokeCode(tx: Tx, tokenId: string, now = new Date()): Promise<void> {
-    const token = await this.findCode(tx, tokenId);
-    const state = token.usedById ? await this.lock(tx, token.usedById, now) : null;
+    const { token, state } = await this.lockCode(tx, tokenId, now);
     const { count } = await tx.accessToken.updateMany({
       where: { id: tokenId, revokedAt: null, usedById: token.usedById },
       data: { revokedAt: now },
@@ -81,9 +80,8 @@ export class PremiumService {
 
   /** Undoes a revoke: gives back what was left at the time. A code from before yearly pricing gives a full year. */
   async reactivateCode(tx: Tx, tokenId: string, now = new Date()): Promise<void> {
-    const token = await this.findCode(tx, tokenId);
+    const { token, state } = await this.lockCode(tx, tokenId, now);
     if (!token.revokedAt) throw new BadRequestException('Token is not revoked');
-    const state = token.usedById ? await this.lock(tx, token.usedById, now) : null;
     const { count } = await tx.accessToken.updateMany({
       where: { id: tokenId, revokedAt: { not: null } },
       data: { revokedAt: null },
@@ -162,6 +160,17 @@ export class PremiumService {
     return token;
   }
 
+  /**
+   * A code and its student's Premium, with the student's row held. The code is
+   * read again once we hold it: another revoke may have moved its dates while we waited.
+   */
+  private async lockCode(tx: Tx, tokenId: string, now: Date) {
+    const before = await this.findCode(tx, tokenId);
+    if (!before.usedById) return { token: before, state: null };
+    const state = await this.lock(tx, before.usedById, now);
+    return { token: await this.findCode(tx, tokenId), state };
+  }
+
   private startOfNewTime(state: PremiumState, now: Date): Date {
     if (state.active && !state.until) {
       throw new ConflictException('This account already has Premium with no end date.');
@@ -216,14 +225,16 @@ export class PremiumService {
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           this.logger.warn(`Premium email failed for user ${user.id}: ${message}`);
-          // Out of quota: every further send would fail too. Put this one back and stop.
-          if (/quota|rate limit|429/i.test(message)) {
+          const outOfQuota = /quota|rate limit|429/i.test(message);
+          // It never went out, so it can go next time. After a timeout it might
+          // have, so that one stays claimed rather than risk a second copy.
+          if (outOfQuota || neverReachedGmail(err)) {
             await this.prisma.user.updateMany({
-              where: { id: user.id, premiumNotice: notice },
+              where: { id: user.id, premiumUntil: user.premiumUntil, premiumNotice: notice },
               data: { premiumNotice: user.premiumNotice },
             });
-            break;
           }
+          if (outOfQuota) break; // every further send would fail too
         }
         await sleep(SEND_GAP_MS);
       }
@@ -233,6 +244,14 @@ export class PremiumService {
     this.logger.log(`Premium emails: ${sent} of ${list.length} sent`);
     return sent;
   }
+}
+
+/** No connection was made, or Gmail answered with a refusal. */
+function neverReachedGmail(err: unknown): boolean {
+  const { code, status } = (err ?? {}) as { code?: unknown; status?: unknown };
+  if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH'].includes(String(code))) return true;
+  const http = Number(status ?? code);
+  return http === 401 || http === 403 || http === 503;
 }
 
 const NOTICE_SELECT = {
