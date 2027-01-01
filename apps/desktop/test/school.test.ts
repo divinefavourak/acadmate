@@ -264,3 +264,14 @@ test('data from a newer app is left alone', async (t) => {
   db.close();
   await assert.rejects(School.open(s.options), /newer version/);
 });
+
+test('forgets PCs that left without signing out', async (t) => {
+  const s = await school(t);
+  await s.signIn(0);
+  await s.signIn(1);
+  const kept = () => (s.school as unknown as { sessions: Map<string, unknown> }).sessions.size;
+  assert.ok(kept() >= 2);
+  s.time.now += 48 * 60 * MIN;
+  s.school.tick();
+  assert.equal(kept(), 0);
+});
