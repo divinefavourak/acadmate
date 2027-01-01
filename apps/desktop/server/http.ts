@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { screens } from './screens.ts';
 import { EngineError } from '../../core/src/index.ts';
 import type { Pc, School, Session } from './school.ts';
 
@@ -27,6 +28,7 @@ const ROUTES: Route[] = [
   ['GET', '/api/student/exams/:id/state', 'student', ({ school, who, id }) => school.stateFor(who, id)],
   ['GET', '/api/student/exams/:id/paper', 'student', ({ school, who, id }) => school.paperFor(who, id)],
   ['POST', '/api/student/exams/:id/answers', 'student', ({ school, who, id, body }) => school.saveAnswers(who, id, body)],
+  ['POST', '/api/student/exams/:id/late', 'student', ({ school, who, id, body }) => school.sendLate(who, id, body)],
   ['POST', '/api/student/exams/:id/submit', 'student', ({ school, who, id }) => school.submit(who, id)],
   ['GET', '/api/student/exams/:id/result', 'student', ({ school, who, id }) => school.resultFor(who, id)],
   ['POST', '/api/student/sign-out', 'student', ({ school, token }) => school.signOut(token)],
@@ -34,12 +36,14 @@ const ROUTES: Route[] = [
   ['POST', '/api/staff/sign-out', 'staff', ({ school, token }) => school.signOut(token)],
   ['GET', '/api/subjects', 'staff', ({ school }) => school.subjects()],
   ['GET', '/api/classes', 'staff', ({ school }) => school.classes()],
+  ['GET', '/api/classes/:id/students', 'staff', ({ school, id }) => school.studentsIn(id)],
   ['GET', '/api/exams', 'staff', ({ school }) => school.examList()],
   ['POST', '/api/exams', 'staff', ({ school, who, body }) => ({ id: school.createExam(who, body) })],
   ['GET', '/api/exams/:id/live', 'staff', ({ school, id }) => school.live(id)],
   ['GET', '/api/exams/:id/results', 'staff', ({ school, id }) => school.results(id)],
 
   // Teachers prepare exams. Only an admin runs them.
+  ['GET', '/api/staff', 'admin', ({ school }) => school.staffList()],
   ['POST', '/api/staff', 'admin', ({ school, body }) => school.addStaff(body)],
   ['POST', '/api/classes', 'admin', ({ school, body }) => ({ id: school.addClass(body.name) })],
   ['POST', '/api/classes/:id/students', 'admin', ({ school, id, body }) => school.addStudents(id, body.students)],
@@ -49,6 +53,7 @@ const ROUTES: Route[] = [
   ['POST', '/api/exams/:id/pause', 'admin', ({ school, id }) => school.pause(id)],
   ['POST', '/api/exams/:id/resume', 'admin', ({ school, id }) => school.resume(id)],
   ['POST', '/api/exams/:id/end', 'admin', ({ school, id }) => school.end(id)],
+  ['POST', '/api/exams/:id/late', 'admin', ({ school, id, body }) => school.decideLate(id, body.studentId, body.add)],
   ['POST', '/api/exams/:id/release', 'admin', ({ school, id }) => school.release(id)],
   ['POST', '/api/exams/:id/admit', 'admin', ({ school, id, body }) => school.admit(id, body.studentId)],
   ['POST', '/api/exams/:id/move', 'admin', ({ school, id, body }) => school.move(id, body.studentId)],
@@ -59,7 +64,9 @@ const ROUTES: Route[] = [
 const TABLE = ROUTES.map(([method, path, who, run]) => ({ method, who, run, match: new RegExp(`^${path.replace(':id', '([\\w-]+)')}$`) }));
 const STATUS: Record<string, number> = { 'sign-in': 401, wrong: 401, forbidden: 403, 'not-found': 404, 'no-exam': 404, 'slow-down': 429, 'too-big': 413 };
 
-export function serve(school: School): Server {
+/** `ui` is the folder of built screens. */
+export function serve(school: School, ui?: string): Server {
+  const files = ui ? screens(ui) : null;
   const ticking = setInterval(() => {
     try {
       school.tick();
@@ -70,6 +77,7 @@ export function serve(school: School): Server {
   }, 1000);
 
   const server = createServer(async (req, res) => {
+    if (files && !req.url?.startsWith('/api/')) return files(req, res);
     let status = 200;
     let out: unknown;
     try {

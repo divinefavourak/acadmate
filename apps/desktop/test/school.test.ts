@@ -265,6 +265,37 @@ test('data from a newer app is left alone', async (t) => {
   await assert.rejects(School.open(s.options), /newer version/);
 });
 
+test('serves the screens, and nothing outside their folder', async (t) => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { request } = await import('node:http');
+  const { join } = await import('node:path');
+  const { serve } = await import('../server/http.ts');
+  const s = await school(t);
+  const dir = mkdtempSync(join(tmpdir(), 'acadmate-ui-'));
+  mkdirSync(join(dir, 'ui', 'assets'), { recursive: true });
+  writeFileSync(join(dir, 'ui', 'index.html'), '<p>screens</p>');
+  writeFileSync(join(dir, 'ui', 'assets', 'a.js'), '1');
+  writeFileSync(join(dir, 'secret.js'), 'secret');
+  const server = serve(s.school, join(dir, 'ui'));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.close(); server.closeAllConnections(); rmSync(dir, { recursive: true }); });
+  const { port } = server.address() as { port: number };
+  // A raw request, because fetch tidies up a path with dots before sending it.
+  const get = (path: string) => new Promise<{ status: number; body: string; policy: unknown }>((done, fail) => {
+    request({ port, path, host: '127.0.0.1' }, (res) => {
+      let body = '';
+      res.on('data', (d) => (body += d)).on('end', () => done({ status: res.statusCode!, body, policy: res.headers['content-security-policy'] }));
+    }).on('error', fail).end();
+  });
+  for (const path of ['/', '/staff', '/staff?x=1']) assert.equal((await get(path)).body, '<p>screens</p>');
+  assert.match(String((await get('/')).policy), /default-src 'none'/);
+  assert.equal((await get('/assets/a.js')).status, 200);
+  for (const path of ['/../secret.js', '/assets/../../secret.js', '/%2e%2e/secret.js', '/nothing']) assert.equal((await get(path)).status, 404);
+  assert.equal((await get('/api/hello')).status, 200);
+  assert.equal((await get('/api/staff')).status, 401);
+});
+
 test('forgets PCs that left without signing out', async (t) => {
   const s = await school(t);
   await s.signIn(0);
@@ -274,4 +305,73 @@ test('forgets PCs that left without signing out', async (t) => {
   s.time.now += 48 * 60 * MIN;
   s.school.tick();
   assert.equal(kept(), 0);
+});
+
+test('answers that arrive after time is up wait for the admin', async (t) => {
+  const s = await school(t);
+  const exam = await s.makeExam();
+  s.school.openSignIn(exam);
+  const token = await s.signIn(0);
+  const other = await s.signIn(1);
+  const path = `/api/student/exams/${exam}`;
+  for (const who of [token, other]) await s.call('POST', `${path}/join`, { token: who });
+  s.school.start(exam);
+  const { questions } = (await s.call('GET', `${path}/paper`, { token })).data;
+  const right = (i: number) => questions[i].options.find((o: { text: string }) => o.text.startsWith('Option B')).id as string;
+  await s.call('POST', `${path}/answers`, { token, body: { rev: 1, answers: { [questions[0].id]: right(0) } } });
+  const late = { answers: { [questions[0].id]: right(0), [questions[1].id]: right(1) } };
+  assert.equal((await s.call('POST', `${path}/late`, { token, body: late })).data.code, 'not-late');
+  await s.call('POST', `${path}/submit`, { token: other });
+  s.time.now += 61 * MIN;
+  s.school.tick();
+
+  const mine = () => (s.school.results(exam) as any[]).find((r) => r.id === s.people[0].id);
+  assert.equal((await s.call('POST', `${path}/late`, { token: other, body: late })).data.code, 'not-late', 'handed in by the student');
+  assert.equal((await s.call('POST', `${path}/late`, { token, body: { answers: { nope: 'x' } } })).data.code, 'bad-answer');
+  assert.equal((await s.call('POST', `${path}/late`, { token, body: late })).status, 200);
+  await s.call('POST', `${path}/late`, { token, body: { answers: { [questions[2].id]: right(2) } } });
+  assert.deepEqual([mine().detail.correct, mine().late.count, mine().late.status], [1, 2, 'waiting']);
+  assert.equal(mine().late.afterMs, MIN);
+
+  const decide = (who: string) => s.call('POST', `/api/exams/${exam}/late`, { token: who, body: { studentId: s.people[0].id, add: true } });
+  assert.equal((await decide(s.teacher)).status, 403);
+  assert.equal((await decide(s.admin)).status, 200);
+  assert.deepEqual([mine().detail.correct, mine().late.status], [3, 'added']);
+  assert.equal((await s.call('POST', `${path}/late`, { token, body: { answers: { [questions[3].id]: right(3) } } })).data.code, 'not-late', 'already decided');
+  assert.equal((await decide(s.admin)).data.code, 'no-late');
+  assert.equal((await s.call('GET', `${path}/state`, { token })).data.late, 'added');
+});
+
+test('a moved student gets the answers stuck on the old PC, and newer choices win', async (t) => {
+  const s = await school(t);
+  const exam = await s.makeExam();
+  s.school.openSignIn(exam);
+  const old = await s.signIn(0, 'old');
+  const path = `/api/student/exams/${exam}`;
+  const late = (token: string, answers: object) => s.call('POST', `${path}/late`, { token, body: { answers } });
+  await s.call('POST', `${path}/join`, { token: old });
+  s.school.start(exam);
+  const { questions: q } = (await s.call('GET', `${path}/paper`, { token: old })).data;
+  const pick = (i: number, n: number) => ({ [q[i].id]: q[i].options[n].id as string });
+  await s.call('POST', `${path}/answers`, { token: old, body: { rev: 1, answers: { ...pick(0, 0), ...pick(3, 0) } } });
+  s.time.now += MIN;
+  const spare = await s.signIn(0, 'new');
+  assert.equal((await late(spare, pick(1, 1))).data.code, 'not-late', 'never sat here');
+  s.school.move(exam, s.people[0].id);
+  s.time.now += MIN;
+  const paper = (await s.call('GET', `${path}/paper`, { token: spare })).data;
+  await s.call('POST', `${path}/answers`, { token: spare, body: { rev: paper.rev + 1, answers: pick(0, 2) } });
+
+  assert.equal((await late(old, { ...pick(0, 1), ...pick(1, 1), ...pick(3, 1) })).status, 200);
+  const saved = async () => (await s.call('GET', `${path}/paper`, { token: spare })).data.answers;
+  assert.deepEqual(await saved(), { ...pick(0, 2), ...pick(1, 1), ...pick(3, 1) });
+  assert.equal((await s.call('GET', `${path}/state`, { token: spare })).data.handovers, 1);
+  await s.call('POST', `${path}/answers`, { token: spare, body: { rev: paper.rev + 2, answers: pick(1, 3) } });
+  assert.deepEqual(await saved(), { ...pick(0, 2), ...pick(1, 3), ...pick(3, 1) });
+
+  // The same after time is up, but then the admin decides.
+  s.time.now += 60 * MIN;
+  s.school.tick();
+  await late(old, { ...pick(1, 0), ...pick(2, 1) });
+  assert.equal((s.school.results(exam) as any[])[0].late.count, 1);
 });

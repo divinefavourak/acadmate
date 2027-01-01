@@ -1,7 +1,7 @@
 /** Everything the main PC does. The routes in http.ts only call this. */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
-  EngineError, drawMixed, drawMock, forStudent, latestTime, mark, openPack, orderFor, room as rooms,
+  EngineError, belongsTo, drawMixed, drawMock, forStudent, latestTime, mark, openPack, orderFor, room as rooms,
   type PackContents, type PackQuestion, type QuestionMeta, type Result,
 } from '../../core/src/index.ts';
 import { openDb, transact, type Db } from './db.ts';
@@ -118,8 +118,13 @@ export class School {
     this.packs.set(pack.subject.id, pack);
   }
 
+  /** With how many questions each exam has. */
   subjects() {
-    return [...this.packs.values()].map((p) => ({ ...p.subject, questions: p.questions.length }));
+    return [...this.packs.values()].map((p) => ({
+      ...p.subject,
+      questions: p.questions.length,
+      counts: Object.fromEntries((['JAMB', 'WAEC', 'NECO'] as const).map((exam) => [exam, p.questions.filter((q) => belongsTo(exam, q)).length])),
+    }));
   }
 
   // ─── Staff ─────────────────────────────────────────────────────────────────
@@ -150,6 +155,10 @@ export class School {
     );
   }
 
+  staffList() {
+    return this.db.prepare('SELECT id, name, username, role FROM staff ORDER BY role, name').all();
+  }
+
   async staffSignIn(username: string, password: string, pc: Pc): Promise<{ token: string; name: string; role: string }> {
     const row = this.db.prepare('SELECT id, name, role, secret FROM staff WHERE username = ?').get(String(username).trim()) as
       | { id: string; name: string; role: 'admin' | 'teacher'; secret: string }
@@ -173,6 +182,10 @@ export class School {
     return this.db
       .prepare('SELECT c.id, c.name, count(s.id) AS students FROM classes c LEFT JOIN students s ON s.classId = c.id GROUP BY c.id ORDER BY c.name')
       .all();
+  }
+
+  studentsIn(classId: string) {
+    return this.db.prepare('SELECT id, admissionNo, name FROM students WHERE classId = ? ORDER BY name').all(classId);
   }
 
   /** All or none. The PINs are returned once, for printing; only a hash is kept. */
@@ -390,7 +403,7 @@ export class School {
     const latest = [...this.sessions.values()].filter((s) => s.kind === 'student' && s.id === studentId).sort((a, b) => b.seenAt - a.seenAt)
       .find((s) => s.pcId !== this.exam(examId).room.seats[studentId]?.pcId);
     if (!latest) throw fail('sign-in-first', 'Ask the student to sign in on the new computer first.');
-    this.change(examId, (room) => rooms.moveTo(room, studentId, latest.pcId));
+    this.change(examId, (room) => rooms.moveTo(room, studentId, latest.pcId, this.now()));
   }
 
   private change(examId: string, step: (room: rooms.Room, now: number) => rooms.Room): void {
@@ -436,8 +449,11 @@ export class School {
       { id: string; name: string; admissionNo: string }[]).map((s) => [s.id, s]));
     const counts = new Map((this.db.prepare('SELECT studentId, count(optionId) AS n FROM answers WHERE examId = ? GROUP BY studentId').all(examId) as { studentId: string; n: number }[]).map((r) => [r.studentId, r.n]));
     const connected = this.connected('pcId');
+    const { phase, endsAt, pausedAt } = exam.room;
     return {
       ...this.summary(exam),
+      /** For the room as a whole, before anyone's own extra time. */
+      timeLeft: endsAt === null || phase === 'ended' ? null : Math.max(0, endsAt - (pausedAt ?? now)),
       students: exam.room.expected.map((id) => {
         const seat = exam.room.seats[id];
         const person = people.get(id);
@@ -455,13 +471,23 @@ export class School {
   }
 
   private summary(e: Exam) {
-    return { id: e.id, title: e.title, phase: e.room.phase, questions: e.questions.length, minutes: e.room.durationMs / 60_000, released: e.released };
+    return { id: e.id, title: e.title, phase: e.room.phase, questions: e.questions.length, minutes: e.room.durationMs / 60_000, released: e.released, showResults: e.showResults };
   }
 
   results(examId: string) {
     this.exam(examId);
-    return (this.db.prepare('SELECT s.name, s.admissionNo, c.name AS class, r.score, r.submittedBy, r.detail FROM results r JOIN students s ON s.id = r.studentId JOIN classes c ON c.id = s.classId WHERE r.examId = ? ORDER BY r.score DESC, s.name').all(examId) as Record<string, any>[])
-      .map((r) => ({ ...r, detail: JSON.parse(r.detail) as Result }));
+    const rows = this.db
+      .prepare(`SELECT s.id, s.name, s.admissionNo, c.name AS class, r.score, r.submittedAt, r.submittedBy, r.detail, l.answers AS late, l.arrivedAt, l.status AS lateStatus
+        FROM results r JOIN students s ON s.id = r.studentId JOIN classes c ON c.id = s.classId
+        LEFT JOIN lateAnswers l ON l.examId = r.examId AND l.studentId = r.studentId
+        WHERE r.examId = ? ORDER BY r.score DESC, s.name`)
+      .all(examId) as Record<string, any>[];
+    return rows.map(({ late, arrivedAt, lateStatus, submittedAt, ...r }) => ({
+      ...r,
+      detail: JSON.parse(r.detail) as Result,
+      /** Answers that came after the script was handed in, and how long after. */
+      late: late ? { count: Object.keys(JSON.parse(late)).length, afterMs: arrivedAt - submittedAt, status: lateStatus as string } : null,
+    }));
   }
 
   // ─── A student's side ──────────────────────────────────────────────────────
@@ -486,7 +512,8 @@ export class School {
     if (!seat) throw fail('not-signed-in', 'Join the exam first.');
     return {
       title, questions: questions.length, minutes: room.durationMs / 60_000, phase: room.phase, waiting: seat.waiting, submitted: seat.submittedAt !== null,
-      thisPc: seat.pcId === student.pcId, timeLeft: rooms.timeLeft(room, student.id, this.now()),
+      late: (this.db.prepare('SELECT status FROM lateAnswers WHERE examId = ? AND studentId = ?').get(examId, student.id) as { status: string } | undefined)?.status ?? null,
+      thisPc: seat.pcId === student.pcId, handovers: seat.handovers ?? 0, timeLeft: rooms.timeLeft(room, student.id, this.now()),
     };
   }
 
@@ -509,17 +536,86 @@ export class School {
   saveAnswers(student: Session, examId: string, input: { rev: number; answers: Record<string, string | null> }): void {
     const exam = this.exam(examId);
     this.needWriting(student, exam);
-    const entries = Object.entries(input.answers ?? {});
-    if (!Number.isSafeInteger(input.rev) || input.rev < 1 || entries.length > exam.questions.length) throw fail('bad-answer', 'That answer could not be saved.');
-    for (const [questionId, optionId] of entries) {
-      if (optionId !== null && !exam.byId.get(questionId)?.options.some((o) => o.id === optionId)) throw fail('bad-answer', 'That answer could not be saved.');
-      if (!exam.byId.has(questionId)) throw fail('bad-answer', 'That answer could not be saved.');
-    }
+    const entries = this.readAnswers(exam, input.answers);
+    if (!Number.isSafeInteger(input.rev) || input.rev < 1) throw fail('bad-answer', 'That answer could not be saved.');
     const save = this.db.prepare(
       'INSERT INTO answers VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET optionId = excluded.optionId, rev = excluded.rev, savedAt = excluded.savedAt WHERE excluded.rev >= answers.rev',
     );
     transact(this.db, () => {
       for (const [questionId, optionId] of entries) save.run(examId, student.id, questionId, optionId, input.rev, this.now());
+    });
+  }
+
+  private readAnswers(exam: Exam, answers: unknown): [string, string | null][] {
+    const entries = Object.entries(answers ?? {}) as [string, string | null][];
+    const good = entries.length <= exam.questions.length && entries.every(([questionId, optionId]) => {
+      const question = exam.byId.get(questionId);
+      return question && (optionId === null || question.options.some((o) => o.id === optionId));
+    });
+    if (!good) throw fail('bad-answer', 'That answer could not be saved.');
+    return entries;
+  }
+
+  /**
+   * Answers a PC still held when it was cut off. Only from a PC the student sat at.
+   *
+   * - The student was moved and is still writing: they go straight into the script.
+   * - The script is already handed in: the main PC can't know when they were picked,
+   *   so they are kept aside for the admin to decide.
+   *
+   * Anything the student has saved on a newer PC since the move always wins.
+   */
+  sendLate(student: Session, examId: string, input: { answers: Record<string, string | null> }): void {
+    const exam = this.exam(examId);
+    const seat = Object.hasOwn(exam.room.seats, student.id) ? exam.room.seats[student.id] : undefined;
+    const movedAt = seat?.left && Object.hasOwn(seat.left, student.pcId) ? seat.left[student.pcId] : null;
+    const writing = seat?.submittedAt === null;
+    if (!seat || seat.submittedBy === 'student' || (writing ? movedAt === null : movedAt === null && seat.pcId !== student.pcId)) {
+      throw fail('not-late', 'There is nothing to send for this exam.');
+    }
+    const saved = new Map((this.db.prepare('SELECT questionId, optionId, rev, savedAt FROM answers WHERE examId = ? AND studentId = ?').all(examId, student.id) as
+      { questionId: string; optionId: string | null; rev: number; savedAt: number }[]).map((r) => [r.questionId, r]));
+    const changed = this.readAnswers(exam, input.answers).filter(([questionId, optionId]) => {
+      const now = saved.get(questionId);
+      return (now?.optionId ?? null) !== optionId && !(now && movedAt !== null && now.savedAt > movedAt);
+    });
+    if (!changed.length) return;
+
+    // Time ran out, but the next tick hasn't handed the script in yet. The PC tries again.
+    if (writing && !rooms.timeLeft(exam.room, student.id, this.now())) throw fail('try-again', 'The exam is being handed in.');
+    if (writing) {
+      // Keeps the old rev and time, so whatever the new PC saves next still wins.
+      const save = this.db.prepare('INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?, ?)');
+      transact(this.db, () => {
+        for (const [questionId, optionId] of changed) save.run(examId, student.id, questionId, optionId, saved.get(questionId)?.rev ?? 0, movedAt!);
+      });
+      this.change(examId, (room) => rooms.handOver(room, student.id));
+      return;
+    }
+    const before = this.db.prepare('SELECT answers, status FROM lateAnswers WHERE examId = ? AND studentId = ?').get(examId, student.id) as { answers: string; status: string } | undefined;
+    if (before && before.status !== 'waiting') throw fail('not-late', 'The admin has already decided about late answers.');
+    // Two PCs can both hold some. What came first stays, and the admin sees the latest arrival.
+    const all = { ...Object.fromEntries(changed), ...(before ? JSON.parse(before.answers) : {}) };
+    if (before && Object.keys(all).length === Object.keys(JSON.parse(before.answers)).length) return;
+    this.db.prepare('INSERT OR REPLACE INTO lateAnswers (examId, studentId, answers, arrivedAt) VALUES (?, ?, ?, ?)')
+      .run(examId, student.id, JSON.stringify(all), this.now());
+  }
+
+  /** Adds late answers to the script and marks it again, or leaves them out. */
+  decideLate(examId: string, studentId: string, add: unknown): void {
+    const exam = this.exam(examId);
+    if (typeof add !== 'boolean') throw fail('bad-choice', 'Choose whether to add the answers.');
+    const row = this.db.prepare("SELECT answers FROM lateAnswers WHERE examId = ? AND studentId = ? AND status = 'waiting'").get(examId, String(studentId)) as { answers: string } | undefined;
+    if (!row) throw fail('no-late', 'There are no late answers waiting for this student.');
+    transact(this.db, () => {
+      if (add) {
+        const rev = this.answersOf(examId, studentId).rev + 1;
+        const save = this.db.prepare('INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?, ?)');
+        for (const [questionId, optionId] of Object.entries(JSON.parse(row.answers) as Record<string, string | null>)) save.run(examId, studentId, questionId, optionId, rev, this.now());
+        const result = mark(exam.questions, this.answersOf(examId, studentId).answers);
+        this.db.prepare('UPDATE results SET score = ?, detail = ? WHERE examId = ? AND studentId = ?').run(result.score, JSON.stringify(result), examId, studentId);
+      }
+      this.db.prepare('UPDATE lateAnswers SET status = ? WHERE examId = ? AND studentId = ?').run(add ? 'added' : 'left-out', examId, studentId);
     });
   }
 

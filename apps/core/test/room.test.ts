@@ -68,8 +68,8 @@ test('a power cut costs no one any time', () => {
 test('a broken PC: the admin moves the student and the clock keeps running', () => {
   const room = running();
   assert.throws(() => r.signIn(room, at('ada', 'pc-new'), 20 * MIN), { code: 'other-pc' });
-  assert.throws(() => r.moveTo(room, 'ada', 'pc-bola'), { code: 'pc-in-use' });
-  const moved = r.moveTo(room, 'ada', 'pc-new');
+  assert.throws(() => r.moveTo(room, 'ada', 'pc-bola', 0), { code: 'pc-in-use' });
+  const moved = r.moveTo(room, 'ada', 'pc-new', 0);
   assert.equal(r.canWrite(moved, at('ada', 'pc-new'), 20 * MIN), true);
   assert.equal(r.canWrite(moved, at('ada'), 20 * MIN), false);
   assert.equal(r.timeLeft(moved, 'ada', 20 * MIN), 50 * MIN);
