@@ -138,6 +138,20 @@ describe('revoking and reactivating', () => {
     expect(u).toMatchObject({ plan: 'FREE', premiumUntil: at('2027-08-01') });
   });
 
+  it('uses the dates as they are once it holds the student, not as first read', async () => {
+    const { service, tx, tokens } = setup({}, ['a', 'b', 'c', 'd']);
+    for (const id of ['a', 'b', 'c', 'd']) await service.addYear(tx, 'u1', id, NOW);
+    // Another revoke (of a) finishes while the revoke of b is waiting for the student's row.
+    const lock = service.lock.bind(service);
+    jest.spyOn(service, 'lock').mockImplementationOnce(async (...args) => {
+      await service.revokeCode(tx, 'a', at('2027-07-01'));
+      return lock(...args);
+    });
+    await service.revokeCode(tx, 'b', at('2027-07-01'));
+    expect(tokens[2].premiumFrom).toEqual(at('2027-07-01'));
+    expect(tokens[3].premiumFrom).toEqual(tokens[2].premiumTo);
+  });
+
   it('gives back exactly what was left', async () => {
     const { service, tx, u } = setup();
     await service.addYear(tx, 'u1', 'a', NOW);
@@ -212,6 +226,17 @@ describe('emails', () => {
     await service.revokeCode(tx, 'a', at('2027-02-01'));
     await service.sendRenewalReminders(at('2027-02-02'));
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('tries again after a failure that never reached Gmail, but not after a timeout', async () => {
+    const { service, send, u } = setup({ plan: 'PREMIUM' });
+    await service.startYearlyForExisting(NOW);
+    send.mockRejectedValueOnce(Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }));
+    expect(await service.sendYearlyChangeEmails()).toBe(0);
+    expect(u.premiumNotice).toBe(366);
+    send.mockRejectedValueOnce(Object.assign(new Error('socket timeout'), { code: 'ETIMEDOUT' }));
+    await service.sendYearlyChangeEmails();
+    expect(u.premiumNotice).toBe(365);
   });
 
   it('emails about the yearly change once, and retries after a quota stop', async () => {
