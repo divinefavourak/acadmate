@@ -1,0 +1,33 @@
+name: Apps CI
+
+# Checks the code shared by the Windows and Android apps. It also runs when the
+# API's exam, licence or pack code changes, because the apps must match it.
+on:
+  pull_request:
+    paths:
+      - 'apps/**'
+      - 'acadmate-api/src/modules/exams/**'
+      - 'acadmate-api/src/modules/licences/**'
+      - 'acadmate-api/src/modules/mock-exam/**'
+      - 'acadmate-api/src/modules/packs/**'
+      - '.github/workflows/ci-apps.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/core
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+        with:
+          node-version: '24'
+      - run: npm test
+      - run: npx --yes -p typescript@5.9.3 tsc --noEmit
