@@ -35,7 +35,15 @@ db="$(remote "docker ps --filter label=com.docker.compose.service=db --format '{
 [ -n "$db" ] || fail "no running Acadmate database on $SERVER"
 
 echo "Copying $DB_NAME from $SERVER ($db)…"
-remote "docker exec $db pg_dump -U $DB_USER -Fc $DB_NAME" > "$part" || fail "the copy stopped partway"
+# The server's SSH gateway can drop the end of a large file and still report success, or report an error after
+# sending all of it. So its exit code isn't trusted: the copy must match the checksum taken on the server.
+# The temporary file is in memory (/dev/shm), so this works even when the server's disk is full.
+sums="$(mktemp)"
+trap 'rm -f "$part" "$sums"' EXIT
+remote "t=\$(mktemp -p /dev/shm); trap 'rm -f \$t' EXIT; docker exec $db pg_dump -U $DB_USER -Fc $DB_NAME > \$t || exit 1; echo SUM \$(sha256sum < \$t | cut -d' ' -f1) >&2; cat \$t; sleep 4" > "$part" 2> "$sums" || true
+want="$(sed -n 's/^SUM //p' "$sums")"
+[ -n "$want" ] || { grep -v '^SUM' "$sums" >&2 || true; fail "the database couldn't be read"; }
+[ "$want" = "$(sha256sum < "$part" | cut -d' ' -f1)" ] || fail "the copy stopped partway. Run it again"
 
 # A backup nobody has opened isn't a backup: read its contents with the same Postgres version.
 tables="$(docker run --rm -i postgres:17 pg_restore --list < "$part" | grep -c ' TABLE DATA ')" || fail "the file can't be read"
