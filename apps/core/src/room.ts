@@ -13,6 +13,8 @@
 import { EngineError } from './types.ts';
 
 const MINUTE = 60_000;
+/** Longer than any real exam. Keeps a typing mistake, or Infinity, out of the end time. */
+const MAX_MINUTES = 600;
 
 export interface Seat {
   studentId: string;
@@ -41,7 +43,7 @@ export interface Room {
 }
 
 export function newRoom(input: { examId: string; minutes: number; expected: string[] }, now: number): Room {
-  if (!(input.minutes > 0)) throw new EngineError('bad-length', 'Set how long the exam lasts.');
+  if (!sensible(input.minutes)) throw new EngineError('bad-length', `The exam must last between 1 and ${MAX_MINUTES} minutes.`);
   return {
     examId: input.examId,
     durationMs: input.minutes * MINUTE,
@@ -106,7 +108,7 @@ export function moveTo(room: Room, studentId: string, pcId: string): Room {
 
 export function addTime(room: Room, minutes: number, studentId?: string): Room {
   need(room, ['running', 'paused'], 'The exam is not running.');
-  if (!(minutes > 0)) throw new EngineError('bad-length', 'Enter how many minutes to add.');
+  if (!sensible(minutes)) throw new EngineError('bad-length', `Add between 1 and ${MAX_MINUTES} minutes.`);
   if (studentId === undefined) return { ...room, endsAt: room.endsAt! + minutes * MINUTE };
   const seat = sitting(room, studentId);
   return withSeat(room, { ...seat, extraMs: seat.extraMs + minutes * MINUTE });
@@ -176,16 +178,18 @@ export const missing = (room: Room): string[] => room.expected.filter((id) => !s
 
 /**
  * The licence counts PCs connected right now, because some labs wipe PCs at every
- * restart. A PC already in a running exam is never turned away.
+ * restart. It counts network addresses, which the main PC sees for itself, because
+ * a PC could send any id it likes. A PC already in a running exam is never turned away.
  */
-export function pcAllowed(pcId: string, connected: ReadonlySet<string>, computers: number, room: Room | null): boolean {
-  if (connected.has(pcId) || connected.size < computers) return true;
+export function pcAllowed(pc: { pcId: string; address: string }, connected: ReadonlySet<string>, computers: number, room: Room | null): boolean {
+  if (connected.has(pc.address) || connected.size < computers) return true;
   const busy = room?.phase === 'running' || room?.phase === 'paused';
-  return busy && Object.values(room.seats).some((s) => s.pcId === pcId && s.submittedAt === null);
+  return busy && Object.values(room.seats).some((s) => s.pcId === pc.pcId && s.submittedAt === null);
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+const sensible = (minutes: unknown): boolean => Number.isFinite(minutes) && (minutes as number) >= 1 && (minutes as number) <= MAX_MINUTES;
 const seatOf = (room: Room, studentId: string): Seat | undefined =>
   Object.hasOwn(room.seats, studentId) ? room.seats[studentId] : undefined;
 const writing = (room: Room) => Object.values(room.seats).filter((s) => s.submittedAt === null && !s.waiting);

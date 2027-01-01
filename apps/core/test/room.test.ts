@@ -99,10 +99,18 @@ test('ending early hands in every script', () => {
 test('the computer limit never interrupts an exam', () => {
   const room = running();
   const full = new Set(['x', 'y']);
-  assert.equal(r.pcAllowed('z', full, 2, room), false);
-  assert.equal(r.pcAllowed('x', full, 2, null), true);
-  assert.equal(r.pcAllowed('pc-ada', full, 2, room), true);
-  assert.equal(r.pcAllowed('pc-ada', full, 2, r.submit(room, 'ada', 'student', 20 * MIN)), false);
+  const pc = (pcId: string, address: string) => ({ pcId, address });
+  assert.equal(r.pcAllowed(pc('new', 'z'), full, 2, room), false);
+  assert.equal(r.pcAllowed(pc('new', 'x'), full, 2, null), true);
+  assert.equal(r.pcAllowed(pc('pc-ada', 'z'), full, 2, room), true);
+  assert.equal(r.pcAllowed(pc('pc-ada', 'z'), full, 2, r.submit(room, 'ada', 'student', 20 * MIN)), false);
+});
+
+test('silly lengths are refused', () => {
+  for (const minutes of [0, -5, NaN, Infinity, 1e308, 601, '5' as never, undefined as never]) {
+    assert.throws(() => r.addTime(running(), minutes), { code: 'bad-length' });
+    assert.throws(() => r.newRoom({ examId: 'e', minutes, expected: [] }, 0), { code: 'bad-length' });
+  }
 });
 
 test('a student id such as "constructor" is just an id', () => {
