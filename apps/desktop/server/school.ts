@@ -7,7 +7,7 @@ import {
   type PackContents, type PackQuestion, type QuestionMeta, type Result,
 } from '../../core/src/index.ts';
 import { openDb, transact, type Db } from './db.ts';
-import { Attempts, checkSecret, hashSecret, newPin } from './secrets.ts';
+import { Attempts, checkSecret, hashSecret, PIN_COST, newPin } from './secrets.ts';
 
 /** A PC counts as connected for this long after it was last heard from. */
 const CONNECTED_MS = 30_000;
@@ -286,11 +286,7 @@ export class School {
   async addStudents(classId: string, list: { admissionNo: string; name: string }[]) {
     if (!Array.isArray(list) || !list.length || list.length > 2000) throw fail('bad-list', 'Add between 1 and 2,000 students at a time.');
     if (!this.db.prepare('SELECT 1 FROM classes WHERE id = ?').get(String(classId))) throw fail('no-class', 'Choose a class.');
-    const rows: { id: string; admissionNo: string; name: string; pin: string; secret: string }[] = [];
-    for (const s of list) {
-      const pin = newPin();
-      rows.push({ id: randomUUID(), admissionNo: text(s?.admissionNo, 'admission number', 40), name: text(s?.name, 'name', 120), pin, secret: await hashSecret(pin) });
-    }
+    const rows = await withPins(list.map((s) => ({ admissionNo: text(s?.admissionNo, 'admission number', 40), name: text(s?.name, 'name', 120) })));
     const insert = this.db.prepare('INSERT INTO students VALUES (?, ?, ?, ?, ?)');
     transact(this.db, () => {
       for (const r of rows) {
@@ -300,9 +296,51 @@ export class School {
     return rows.map(({ id, admissionNo, name, pin }) => ({ id, admissionNo, name, pin }));
   }
 
+  /**
+   * A list for the whole school. New students are added. Ones already here get the name
+   * and class on the list and keep their PIN, which is how a school moves everyone up
+   * each year. Nobody is removed. With `check`, only says what would happen.
+   */
+  async importStudents(list: { admissionNo: string; name: string; className: string }[], check: boolean) {
+    if (!Array.isArray(list) || !list.length || list.length > 5000) throw fail('bad-list', 'Import between 1 and 5,000 students at a time.');
+    const tidy = list.map((s) => ({ admissionNo: text(s?.admissionNo, 'admission number', 40), name: text(s?.name, 'name', 120), className: text(s?.className, 'class', 60) }));
+    if (new Set(tidy.map((s) => lower(s.admissionNo))).size < tidy.length) throw fail('bad-list', 'An admission number is on the list twice.');
+    const sort = () => {
+      const classes = new Map((this.db.prepare('SELECT id, name FROM classes').all() as { id: string; name: string }[]).map((c) => [lower(c.name), c.id]));
+      const here = new Map((this.db.prepare('SELECT id, admissionNo, name, classId FROM students').all() as { id: string; admissionNo: string; name: string; classId: string }[]).map((s) => [lower(s.admissionNo), s]));
+      const known = tidy.flatMap((s) => { const was = here.get(lower(s.admissionNo)); return was ? [{ ...s, was }] : []; });
+      return {
+        classes,
+        added: tidy.filter((s) => !here.has(lower(s.admissionNo))),
+        changed: known.filter((s) => s.was.name !== s.name || s.was.classId !== classes.get(lower(s.className))),
+        newClasses: tidy.map((s) => s.className).filter((name, i, all) => !classes.has(lower(name)) && all.findIndex((n) => lower(n) === lower(name)) === i),
+      };
+    };
+    const first = sort();
+    const counts = { added: first.added.length, changed: first.changed.length, same: tidy.length - first.added.length - first.changed.length, newClasses: first.newClasses };
+    if (check) return { ...counts, slips: [] };
+    const rows = await withPins(first.added);
+    transact(this.db, () => {
+      // Again, as someone may have changed the lists while the PINs were made.
+      const { classes, changed, newClasses } = sort();
+      for (const name of newClasses) {
+        const id = randomUUID();
+        this.db.prepare('INSERT INTO classes VALUES (?, ?)').run(id, name);
+        classes.set(lower(name), id);
+      }
+      const insert = this.db.prepare('INSERT INTO students VALUES (?, ?, ?, ?, ?)');
+      for (const r of rows) unique(`Admission number ${r.admissionNo} was just added by someone else. Try again.`, () => insert.run(r.id, r.admissionNo, r.name, classes.get(lower(r.className))!, r.secret));
+      const update = this.db.prepare('UPDATE students SET name = ?, classId = ? WHERE id = ?');
+      for (const s of changed) update.run(s.name, classes.get(lower(s.className))!, s.was.id);
+    });
+    // With the class as the school spells it.
+    const spelt = new Map((this.classes() as { name: string }[]).map((c) => [lower(c.name), c.name]));
+    return { ...counts, slips: rows.map(({ admissionNo, name, className, pin }) => ({ admissionNo, name, class: spelt.get(lower(className))!, pin })) };
+  }
+
   async newPinFor(studentId: string): Promise<string> {
     const pin = newPin();
-    const changed = this.db.prepare('UPDATE students SET secret = ? WHERE id = ?').run(await hashSecret(pin), studentId).changes;
+    const changed = this.db.prepare('UPDATE students SET secret = ? WHERE id = ?').run(await hashSecret(pin, PIN_COST), studentId).changes;
     if (!changed) throw fail('no-student', 'That student was not found.');
     return pin;
   }
@@ -747,6 +785,18 @@ export class School {
 }
 
 const hash = (token: string) => createHash('sha256').update(token).digest('base64');
+
+/** As SQLite's NOCASE compares, which is how names are kept apart. */
+const lower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+/** A few at a time: hashing is slow on purpose, and sign-ins need their turn. */
+async function withPins<T>(people: T[]) {
+  const out: (T & { id: string; pin: string; secret: string })[] = [];
+  for (let i = 0; i < people.length; i += 3) {
+    out.push(...(await Promise.all(people.slice(i, i + 3).map(async (p) => { const pin = newPin(); return { ...p, id: randomUUID(), pin, secret: await hashSecret(pin, PIN_COST) }; }))));
+  }
+  return out;
+}
 
 function text(value: unknown, what: string, max: number): string {
   const tidy = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';

@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { Dialog, Notice, clock, many, useAction, usePoll } from '../ui';
+import { saveSheet } from './excel';
 import { PHASE, type ExamSummary, type StaffMe } from './Staff';
 
 interface Row { id: string; name: string; admissionNo: string; status: 'missing' | 'ready' | 'waiting' | 'writing' | 'submitted'; connected: boolean; answered: number; timeLeft: number | null }
@@ -53,7 +55,7 @@ export function ExamPage({ id, me, onOut, onBack }: { id: string; me: StaffMe; o
         {!admin && exam.phase !== 'ended' && <p>Only an admin can run this exam.</p>}
       </section>
 
-      {exam.phase === 'ended' ? <Results id={id} me={me} absent={rows.filter((r) => r.status === 'missing' || r.status === 'waiting')} /> : exam.phase !== 'prepared' && (
+      {exam.phase === 'ended' ? <Results id={id} title={exam.title} me={me} absent={rows.filter((r) => r.status === 'missing' || r.status === 'waiting')} /> : exam.phase !== 'prepared' && (
         <table>
           <thead><tr><th>Student</th><th>Status</th><th>Answered</th><th>Time left</th>{admin && open && <th><span className="hide">Actions</span></th>}</tr></thead>
           <tbody>
@@ -99,7 +101,7 @@ export function ExamPage({ id, me, onOut, onBack }: { id: string; me: StaffMe; o
 
 const Step = ({ big, text, children }: { big: string; text: string; children: React.ReactNode }) => <><div><strong>{big}</strong><p>{text}</p></div><div className="row">{children}</div></>;
 
-function Results({ id, me, absent }: { id: string; me: StaffMe; absent: Row[] }) {
+function Results({ id, title, me, absent }: { id: string; title: string; me: StaffMe; absent: Row[] }) {
   const { data, error, refresh } = usePoll(() => api<Mark[]>('GET', `/exams/${id}/results`, { token: me.token }), 5000);
   const action = useAction();
   const decide = (studentId: string, add: boolean) => action.run(async () => { await api('POST', `/exams/${id}/late`, { token: me.token, body: { studentId, add } }); refresh(); });
@@ -107,8 +109,23 @@ function Results({ id, me, absent }: { id: string; me: StaffMe; absent: Row[] })
   const names = [...new Set(data.flatMap((r) => r.detail.subjects.map((s) => s.name)))];
   const average = data.length ? Math.round((data.reduce((n, r) => n + r.score, 0) / data.length) * 10) / 10 : 0;
   const late = data.filter((r) => r.late?.status === 'waiting');
+  const sizes = names.map((n) => new Set(data.flatMap((r) => r.detail.subjects.filter((s) => s.name === n).map((s) => s.total))));
+  const save = () => saveSheet(`${title} results`, [
+    ['Position', 'Student', 'Admission number', 'Class', 'Score (%)', ...names.map((n, i) => (sizes[i].size === 1 ? `${n} (out of ${[...sizes[i]][0]})` : n)), 'Not answered'],
+    ...data.map((r) => [place(data, r), r.name, r.admissionNo, r.class, r.score, ...names.map((n) => r.detail.subjects.find((s) => s.name === n)?.correct ?? null), r.detail.unanswered]),
+    ...absent.map((s) => [null, s.name, s.admissionNo, 'Did not sit it', ...names.map(() => null), null, null]),
+  ]);
   return (
     <>
+      {data.length > 0 && <div className="row"><button onClick={save}>Save to Excel</button><button onClick={() => print()}>Print</button></div>}
+      {/* Only this is printed, without the buttons and menus around the page. */}
+      {createPortal(
+        <div className="paper sheet-print">
+          <h1>{title}</h1>
+          <table><thead><tr><th>Position</th><th>Student</th><th>Admission number</th><th>Class</th><th>Score</th>{names.map((n) => <th key={n}>{n}</th>)}</tr></thead>
+            <tbody>{data.map((r) => <tr key={r.id}><td>{place(data, r)}</td><td>{r.name}</td><td>{r.admissionNo}</td><td>{r.class}</td><td>{r.score}%</td>{names.map((n) => { const s = r.detail.subjects.find((x) => x.name === n); return <td key={n}>{s ? `${s.correct}/${s.total}` : ''}</td>; })}</tr>)}</tbody></table>
+          {absent.length > 0 && <p>Did not sit it: {absent.map((s) => s.name).join(', ')}</p>}
+        </div>, document.body)}
       {late.length > 0 && (
         <section className="late">
           <h2>Answers that arrived late</h2>
@@ -138,3 +155,6 @@ function Results({ id, me, absent }: { id: string; me: StaffMe; absent: Row[] })
     </>
   );
 }
+
+/** Students with the same score share a position. */
+const place = (all: Mark[], r: Mark) => all.findIndex((x) => x.score === r.score) + 1;
