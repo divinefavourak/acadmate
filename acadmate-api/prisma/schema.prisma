@@ -54,6 +54,7 @@ model User {
   generatedTokens AccessToken[] @relation("GeneratedTokens")
   redeemedTokens  AccessToken[] @relation("RedeemedToken")
   issuedLicences  SchoolLicence[]
+  appDevices      AppDevice[]
   authoredBlogPosts BlogPost[]    @relation("AuthoredBlogPosts")
   topicNoteReads    TopicNoteRead[]
   forumThreads      ForumThread[] @relation("AuthoredThreads")
@@ -152,10 +153,50 @@ model LicenceActivation {
   @@map("licence_activations")
 }
 
+/// FULL for schools and Premium students, SAMPLE for Free students.
+enum PackKind {
+  FULL
+  SAMPLE
+}
+
+/// A phone or PC app waiting for its code to be typed on the website.
+model AppLinkRequest {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  secretHash String   @unique // sha256 of the secret only the app holds
+  deviceName String
+  platform   String
+  appVersion String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("app_link_requests")
+}
+
+/// An app linked to a student's account. The secret it linked with is its token.
+model AppDevice {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  platform   String
+  appVersion String?
+  tokenHash  String    @unique
+  linkedAt   DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  removedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, removedAt])
+  @@map("app_devices")
+}
+
 /// One subject's questions for the apps: gzipped JSON, encrypted with its own key.
 model QuestionPack {
   id            String   @id @default(cuid())
   subjectId     String
+  kind          PackKind @default(FULL)
   version       Int
   sourceHash    String // of the questions it was made from; unchanged means no new version
   questionCount Int
@@ -168,7 +209,7 @@ model QuestionPack {
 
   subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
 
-  @@unique([subjectId, version])
+  @@unique([subjectId, kind, version])
   @@map("question_packs")
 }
 
@@ -788,6 +829,7 @@ enum ExamType {
   JAMB
   WAEC
   POST_UTME
+  NECO
 }
 
 enum ExamStatus {

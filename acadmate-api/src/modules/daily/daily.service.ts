@@ -1,6 +1,7 @@
 import { ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UTME_QUESTIONS } from '../../common/utils/exam-scope';
 import { SettingsService } from '../settings/settings.service';
 import { computeStreak, lagosDay, lagosDayStart, Streak } from '../../common/utils/lagos-day.util';
 
@@ -148,7 +149,7 @@ export class DailyService {
           AND q."isPublished" = true
           AND q."isFlagged" = false
           AND q."proseTextId" IS NULL
-          AND q."examType" IS DISTINCT FROM 'POST_UTME'::"ExamType"
+          AND ${UTME_QUESTIONS}
           AND EXISTS (SELECT 1 FROM question_options qo WHERE qo."questionId" = q.id AND qo."isCorrect" = true)
         ORDER BY
           EXISTS (

@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UTME_QUESTIONS } from '../../common/utils/exam-scope';
 import { seenByUser } from '../quota/quota.service';
 
 // Post-UTME questions are institution past papers (examType = POST_UTME, tagged
-// with a school) and share subjects/topics with the general bank. Every UTME-side
-// draw excludes them with `examType IS DISTINCT FROM 'POST_UTME'` (IS DISTINCT FROM
-// so NULL/JAMB/WAEC questions still qualify); only buildPostUtme pulls them in
-// deliberately. Live sessions exclude them only on the whole-bank fallback draw —
-// when an admin explicitly selects subjects, POST_UTME papers in those subjects
-// are included (see buildLive).
+// with a school) and share subjects/topics with the general bank, as WAEC and NECO
+// questions do. Every UTME-side draw uses UTME_QUESTIONS, which leaves all three
+// out; only buildPostUtme pulls Post-UTME in deliberately. Live sessions never use
+// WAEC or NECO; they do include Post-UTME papers when an admin picks the subjects
+// (see buildLive).
 
 // ─── UTME constants (preserved exactly) ──────────────────────────────────────
 const UTME_ENGLISH_QUESTIONS = 30;
@@ -123,7 +123,7 @@ export class ExamFactoryService {
       WHERE ${column === 'subjectId' ? Prisma.sql`q."subjectId"` : Prisma.sql`q."topicId"`} = ${id}
         AND q."isPublished" = true
         AND q."isFlagged" = false
-        AND q."examType" IS DISTINCT FROM 'POST_UTME'::"ExamType"
+        AND ${UTME_QUESTIONS}
         AND EXISTS (
           SELECT 1 FROM question_options qo
           WHERE qo."questionId" = q.id AND qo."isCorrect" = true
@@ -164,7 +164,7 @@ export class ExamFactoryService {
         SELECT q.id FROM questions q
         WHERE q."isPublished" = true
           AND q."isFlagged" = false
-          AND q."examType" IS DISTINCT FROM 'POST_UTME'::"ExamType"
+          AND ${UTME_QUESTIONS}
           AND EXISTS (
             SELECT 1 FROM question_options qo
             WHERE qo."questionId" = q.id AND qo."isCorrect" = true
@@ -198,6 +198,7 @@ export class ExamFactoryService {
           WHERE q."subjectId" = ${subjectId}
             AND q."isPublished" = true
             AND q."isFlagged" = false
+            AND (q."examType" IS NULL OR q."examType" NOT IN ('WAEC', 'NECO'))
             AND EXISTS (
               SELECT 1 FROM question_options qo
               WHERE qo."questionId" = q.id AND qo."isCorrect" = true
@@ -265,7 +266,7 @@ export class ExamFactoryService {
         WHERE q."subjectId" = ${english.id}
           AND q."isPublished" = true
           AND q."isFlagged" = false
-          AND q."examType" IS DISTINCT FROM 'POST_UTME'::"ExamType"
+          AND ${UTME_QUESTIONS}
           AND q."proseTextId" IS NULL
           AND EXISTS (
             SELECT 1 FROM question_options qo
@@ -280,7 +281,7 @@ export class ExamFactoryService {
             WHERE q."proseTextId" = ${proseId}
               AND q."isPublished" = true
               AND q."isFlagged" = false
-              AND q."examType" IS DISTINCT FROM 'POST_UTME'::"ExamType"
+              AND ${UTME_QUESTIONS}
               AND EXISTS (
                 SELECT 1 FROM question_options qo
                 WHERE qo."questionId" = q.id AND qo."isCorrect" = true
@@ -298,7 +299,7 @@ export class ExamFactoryService {
           WHERE q."subjectId" = ${sid}
             AND q."isPublished" = true
             AND q."isFlagged" = false
-            AND q."examType" IS DISTINCT FROM 'POST_UTME'::"ExamType"
+            AND ${UTME_QUESTIONS}
             AND EXISTS (
               SELECT 1 FROM question_options qo
               WHERE qo."questionId" = q.id AND qo."isCorrect" = true
@@ -334,7 +335,7 @@ export class ExamFactoryService {
       WHERE q."subjectId" = ${input.subjectId}
         AND q."isPublished" = true
         AND q."isFlagged" = false
-        AND q."examType" IS DISTINCT FROM 'POST_UTME'::"ExamType"
+        AND ${UTME_QUESTIONS}
         AND EXISTS (
           SELECT 1 FROM question_options qo
           WHERE qo."questionId" = q.id AND qo."isCorrect" = true
@@ -368,7 +369,7 @@ export class ExamFactoryService {
       WHERE q."topicId" = ${input.topicId}
         AND q."isPublished" = true
         AND q."isFlagged" = false
-        AND q."examType" IS DISTINCT FROM 'POST_UTME'::"ExamType"
+        AND ${UTME_QUESTIONS}
         AND EXISTS (
           SELECT 1 FROM question_options qo
           WHERE qo."questionId" = q.id AND qo."isCorrect" = true

@@ -30,7 +30,7 @@ export type ProcessImportResult = {
   errors: ImportRowError[];
 };
 
-const EXAM_TYPES = ['JAMB', 'WAEC', 'POST_UTME'] as const;
+const EXAM_TYPES = ['JAMB', 'WAEC', 'NECO', 'POST_UTME'] as const;
 const SOURCE_TYPES = ['IMPORTED', 'AI_ASSISTED'] as const;
 /** Creates per transaction. Re-importing is safe (dedupe), so a failed chunk can simply be retried. */
 const CHUNK_SIZE = 250;

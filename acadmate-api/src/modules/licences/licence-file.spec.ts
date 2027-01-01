@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { createPublicKey } from 'crypto';
 import {
-  licenceStatus, loadPrivateKey, newKeyPair, newLicenceKey, publicKeyOf, readLicence, signLicence, tidyLicenceKey,
+  licenceStatus, loadPrivateKey, newKeyPair, newLicenceKey, publicKeyOf, readLicence, readPass, signLicence, signPass, tidyLicenceKey,
 } from './licence-file';
 
 const pair = newKeyPair();
@@ -33,6 +33,14 @@ describe('licence file', () => {
     for (const bad of ['', 'ACL1', 'ACL1..', 'a.b.c', file.slice(0, -4), file.replace('ACL1', 'ACL2')]) {
       expect(readLicence(bad, publicKey)).toBeNull();
     }
+  });
+
+  it('keeps licences and student passes apart', () => {
+    const pass = signPass({ deviceId: 'd', userId: 'u', name: null, plan: 'FREE', premiumUntil: null, issuedAt: '', validUntil: '' }, privateKey);
+    expect(readPass(pass, publicKey)?.deviceId).toBe('d');
+    expect(readLicence(pass, publicKey)).toBeNull();
+    expect(readLicence(pass.replace('ACP1', 'ACL1'), publicKey)).toBeNull();
+    expect(readPass(file, publicKey)).toBeNull();
   });
 
   it('derives the same public key from the private one', () => {

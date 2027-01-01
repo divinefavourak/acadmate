@@ -67,6 +67,7 @@ const ROUTE_POLICY = {
     "/api",
     "/dashboard",
     "/exam",
+    "/link",
     "/my-flags",
     "/onboarding",
     "/prose",

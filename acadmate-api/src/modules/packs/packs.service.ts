@@ -1,5 +1,7 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { PackKind } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { UploadService } from '../upload/upload.service';
 import { PACK_FORMAT, PackContents, PackQuestion, sealPack, sha256 } from './pack-file';
 import { loadPackImage, PackImage } from './pack-images';
@@ -7,6 +9,7 @@ import { loadPackImage, PackImage } from './pack-images';
 const ENGLISH_CODE = 'ENG'; // its pack also carries the novels
 const KEEP_VERSIONS = 2; // the last one stays, for downloads already under way
 const PICTURES_AT_ONCE = 5;
+const SAMPLE_QUESTIONS = 20; // per subject for Free students, when the site sets no limit of its own
 
 export interface BuildReport {
   startedAt: Date;
@@ -31,12 +34,13 @@ export class PacksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly upload: UploadService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** The newest pack of each active subject, without the file itself. */
-  private latest() {
+  private latest(kind: PackKind) {
     return this.prisma.questionPack.findMany({
-      where: { subject: { isActive: true } },
+      where: { kind, subject: { isActive: true } },
       orderBy: [{ subjectId: 'asc' }, { version: 'desc' }],
       distinct: ['subjectId'],
       select: {
@@ -47,10 +51,11 @@ export class PacksService {
   }
 
   /** What an app may download. It fetches only the versions it doesn't have. */
-  async manifest() {
-    const packs = await this.latest();
+  async manifest(kind: PackKind) {
+    const packs = await this.latest(kind);
     return {
       format: PACK_FORMAT,
+      kind,
       packs: packs.map((p) => ({
         id: p.id,
         subject: { id: p.subject.id, code: p.subject.code, name: p.subject.name },
@@ -63,14 +68,17 @@ export class PacksService {
     };
   }
 
-  async file(id: string): Promise<Buffer> {
-    const pack = await this.prisma.questionPack.findUnique({ where: { id }, select: { data: true } });
+  async file(id: string, allowed: PackKind): Promise<Buffer> {
+    const pack = await this.prisma.questionPack.findUnique({ where: { id }, select: { kind: true, data: true } });
     if (!pack) throw new NotFoundException({ error: 'PACK_REPLACED', message: 'This pack has been replaced. Check for the new one.' });
+    if (pack.kind === 'FULL' && allowed !== 'FULL') {
+      throw new ForbiddenException({ error: 'PREMIUM_NEEDED', message: 'This pack is part of Premium.' });
+    }
     return Buffer.from(pack.data);
   }
 
   async status() {
-    const packs = await this.latest();
+    const packs = await this.latest('FULL');
     return {
       report: this.report,
       packs: packs
@@ -123,19 +131,41 @@ export class PacksService {
 
   /** True if a new version was made; false if nothing changed or the subject has no questions. */
   private async build(subject: SubjectRow): Promise<boolean> {
-    const { questions, topics, prose, pictureOf } = await this.read(subject);
-    const sourceHash = sha256(JSON.stringify([PACK_FORMAT, subject, topics, prose, questions, [...pictureOf]]));
+    const all = await this.read(subject);
+    const full = await this.buildKind(subject, 'FULL', all);
+    const sample = await this.buildKind(subject, 'SAMPLE', { ...all, questions: await this.sampleOf(all.questions) });
+    return full || sample;
+  }
+
+  /** The same few questions each time, so a Free student can't collect the bank by downloading again. */
+  private async sampleOf(questions: PackQuestion[]): Promise<PackQuestion[]> {
+    const { enabled, perSubject } = await this.settings.getFreeQuota();
+    return questions
+      .filter((q) => q.examType !== 'POST_UTME') // Post-UTME papers are Premium
+      .map((q) => ({ q, rank: sha256(q.id) }))
+      .sort((a, b) => a.rank.localeCompare(b.rank))
+      .slice(0, enabled ? perSubject : SAMPLE_QUESTIONS)
+      .map(({ q }) => q);
+  }
+
+  private async buildKind(
+    subject: SubjectRow,
+    kind: PackKind,
+    { questions, topics, prose, pictureOf }: Awaited<ReturnType<PacksService['read']>>,
+  ): Promise<boolean> {
+    const used = new Map(questions.flatMap((q) => (pictureOf.has(q.id) ? [[q.id, pictureOf.get(q.id)!] as const] : [])));
+    const sourceHash = sha256(JSON.stringify([PACK_FORMAT, subject, topics, prose, questions, [...used]]));
     const last = await this.prisma.questionPack.findFirst({
-      where: { subjectId: subject.id },
+      where: { subjectId: subject.id, kind },
       orderBy: { version: 'desc' },
       select: { version: true, sourceHash: true },
     });
     if (last ? last.sourceHash === sourceHash : questions.length === 0) return false;
 
-    const pictures = await this.loadPictures([...new Set(pictureOf.values())]);
+    const pictures = await this.loadPictures([...new Set(used.values())]);
     const images: PackContents['images'] = {};
     const ready = questions.flatMap((q) => {
-      const url = pictureOf.get(q.id);
+      const url = used.get(q.id);
       if (!url) return [q];
       const picture = pictures.get(url);
       if (!picture) return [];
@@ -149,12 +179,12 @@ export class PacksService {
     await this.prisma.$transaction([
       this.prisma.questionPack.create({
         data: {
-          subjectId: subject.id, version, sourceHash, questionCount: ready.length, leftOut: questions.length - ready.length,
+          subjectId: subject.id, kind, version, sourceHash, questionCount: ready.length, leftOut: questions.length - ready.length,
           size: data.length, sha256: sha256(data), key: new Uint8Array(key), data: new Uint8Array(data),
         },
         select: { id: true },
       }),
-      this.prisma.questionPack.deleteMany({ where: { subjectId: subject.id, version: { lte: version - KEEP_VERSIONS } } }),
+      this.prisma.questionPack.deleteMany({ where: { subjectId: subject.id, kind, version: { lte: version - KEEP_VERSIONS } } }),
     ]);
     return true;
   }

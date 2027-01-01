@@ -330,6 +330,7 @@ export default function QuestionBuilder({
             <option value="JAMB">JAMB</option>
             <option value="POST_UTME">Post-UTME</option>
             <option value="WAEC">WAEC</option>
+            <option value="NECO">NECO</option>
           </select>
           {form.examType === "POST_UTME" && (
             <select

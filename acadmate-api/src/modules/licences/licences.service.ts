@@ -1,13 +1,13 @@
 import {
-  ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException,
+  ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { KeyObject } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { oneYearAfter } from '../premium/premium-time';
 import {
-  GRACE_DAYS, licenceStatus, loadPrivateKey, newLicenceKey, publicKeyOf, readLicence, signLicence, tidyLicenceKey,
+  GRACE_DAYS, licenceStatus, newLicenceKey, publicKeyOf, readLicence, signLicence, tidyLicenceKey,
 } from './licence-file';
+import { SigningKey } from './signing-key';
 
 type Tx = Prisma.TransactionClient;
 
@@ -36,22 +36,16 @@ const LICENCE_SELECT = {
 
 @Injectable()
 export class LicencesService {
-  private readonly logger = new Logger(LicencesService.name);
-  private readonly privateKey: KeyObject | null;
-
-  constructor(private readonly prisma: PrismaService) {
-    this.privateKey = this.readKey();
-  }
-
-  get isReady(): boolean {
-    return this.privateKey !== null;
-  }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly signing: SigningKey,
+  ) {}
 
   // ─── Admin ─────────────────────────────────────────────────────────────────
 
   async list() {
     const licences = await this.prisma.schoolLicence.findMany({ orderBy: { createdAt: 'desc' }, select: LICENCE_SELECT });
-    return { ready: this.isReady, licences };
+    return { ready: this.signing.isReady, licences };
   }
 
   /** A new licence for one year from now. */
@@ -108,7 +102,7 @@ export class LicencesService {
    * activates: a school restoring a backup on a new PC must reach its results.
    */
   async activate(typedKey: string, pc: MainPc, now = new Date()) {
-    const privateKey = this.requireKey();
+    const privateKey = this.signing.require();
     const found = await this.prisma.schoolLicence.findUnique({ where: { key: tidyLicenceKey(typedKey) }, select: { id: true } });
     if (!found) throw new NotFoundException('That licence key isn’t right. Check it and try again.');
 
@@ -137,7 +131,7 @@ export class LicencesService {
 
   /** Lets a main PC download question packs. Checks the live licence, not just the file it sends. */
   async checkAccess(file: string | undefined, now = new Date()): Promise<void> {
-    const payload = file ? readLicence(file, publicKeyOf(this.requireKey())) : null;
+    const payload = file ? readLicence(file, publicKeyOf(this.signing.require())) : null;
     if (!payload) throw new UnauthorizedException('A valid school licence is needed.');
     const activation = await this.prisma.licenceActivation.findUnique({
       where: { id: payload.activationId },
@@ -186,22 +180,5 @@ export class LicencesService {
 
   private show(id: string) {
     return this.prisma.schoolLicence.findUniqueOrThrow({ where: { id }, select: LICENCE_SELECT });
-  }
-
-  private requireKey(): KeyObject {
-    if (!this.privateKey) throw new ServiceUnavailableException('School licences aren’t set up on the server yet.');
-    return this.privateKey;
-  }
-
-  private readKey(): KeyObject | null {
-    const value = process.env.LICENCE_PRIVATE_KEY;
-    if (!value) return null;
-    try {
-      return loadPrivateKey(value);
-    } catch {
-      // Never log the value or the parser's message: it's the signing key.
-      this.logger.error('LICENCE_PRIVATE_KEY can’t be read, so school licences are off');
-      return null;
-    }
   }
 }

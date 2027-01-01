@@ -1167,7 +1167,7 @@ function QuestionsPage() {
                             <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
                               q.examType === "POST_UTME" ? "bg-amber-900/30 text-amber-400" : "bg-brand-900/30 text-brand-400"
                             }`}>
-                              {q.examType === "POST_UTME" ? (q.school ? `Post-UTME · ${q.school}` : "Post-UTME") : "JAMB"}
+                              {q.examType === "POST_UTME" ? (q.school ? `Post-UTME · ${q.school}` : "Post-UTME") : q.examType}
                             </span>
                           )}
                         </div>
