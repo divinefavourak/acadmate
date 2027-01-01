@@ -8,7 +8,8 @@
  *   ... start-yearly-premium.js --email    then email those students about it
  *
  * Safe to repeat: --apply skips anyone who already has an end date, and --email
- * skips anyone already emailed (so run it again if Gmail's daily limit stops it).
+ * skips anyone already emailed. It sends up to 100 at a time, so run it once a
+ * day until none are left: password resets share Gmail's daily limit.
  */
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../modules/auth/mail.service';
