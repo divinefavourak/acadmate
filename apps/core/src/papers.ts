@@ -27,7 +27,10 @@ export function belongsTo(exam: 'JAMB' | 'WAEC' | 'NECO', q: Pick<QuestionMeta, 
 const ids = (questions: QuestionMeta[]) => questions.map((q) => q.id);
 const pick = (from: QuestionMeta[], count: number, random: Random) => ids(shuffle(from, random).slice(0, count));
 
-/** A JAMB mock: English, the novel, then the three subjects in the order chosen. */
+/**
+ * A JAMB mock: English, the novel, then the three subjects in the order chosen.
+ * With no novel named, one that has questions is picked. Null means no novel.
+ */
 export function drawMock(
   input: { englishId: string; subjectIds: string[]; proseTextId?: string | null },
   bank: readonly QuestionMeta[],
@@ -41,10 +44,12 @@ export function drawMock(
     throw new EngineError('three-subjects', 'Pick exactly 3 different subjects.');
   }
   const jamb = bank.filter((q) => belongsTo('JAMB', q));
+  const novels = [...new Set(jamb.filter((q) => q.subjectId === input.englishId).flatMap((q) => q.proseTextId ?? []))];
+  const novel = input.proseTextId === undefined ? shuffle(novels, random)[0] : input.proseTextId;
   const subjects = input.subjectIds.map((id) => pick(jamb.filter((q) => q.subjectId === id), MOCK.perSubject, random));
   const questionIds = [
     ...pick(jamb.filter((q) => q.subjectId === input.englishId && !q.proseTextId), MOCK.english, random),
-    ...(input.proseTextId ? pick(jamb.filter((q) => q.proseTextId === input.proseTextId), MOCK.prose, random) : []),
+    ...(novel ? pick(jamb.filter((q) => q.proseTextId === novel), MOCK.prose, random) : []),
     ...subjects.flat(),
   ];
   if (!questionIds.length) throw new EngineError('no-questions', 'There are no questions for these subjects yet.');

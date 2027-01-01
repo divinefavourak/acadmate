@@ -21,6 +21,18 @@ test('a mock is 30 English, 10 novel and 40 a subject, in order, JAMB only', () 
   assert.ok(qs.every((q) => belongsTo('JAMB', q)));
 });
 
+test('a mock picks a novel itself unless told not to', () => {
+  const more = [...bank, ...make('eng', 15, 'JAMB', { proseTextId: 'other' }), ...make('eng', 15, 'WAEC', { proseTextId: 'waec' })];
+  const prose = (proseTextId?: string | null, seed = 1) => {
+    const ids = new Set(drawMock({ englishId: 'eng', subjectIds: ['mth', 'phy', 'chm'], proseTextId }, more, seeded(seed)).questionIds);
+    return more.filter((q) => ids.has(q.id) && q.proseTextId).map((q) => q.proseTextId);
+  };
+  const picked = Array.from({ length: 20 }, (_, seed) => prose(undefined, seed));
+  assert.ok(picked.every((p) => p.length === 10 && new Set(p).size === 1));
+  assert.deepEqual([...new Set(picked.flat())].sort(), ['novel', 'other']);
+  assert.equal(prose(null).length, 0);
+});
+
 test('a mock needs three different subjects and not English', () => {
   assert.throws(() => drawMock({ englishId: 'eng', subjectIds: ['eng', 'mth', 'phy'] }, bank), { code: 'english-included' });
   assert.throws(() => drawMock({ englishId: 'eng', subjectIds: ['mth', 'mth', 'phy'] }, bank), { code: 'three-subjects' });
