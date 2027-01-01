@@ -25,7 +25,10 @@ export async function loadPackImage(url: string, upload: UploadService): Promise
     }
   }
   // Only our own uploads: the server must not fetch any address someone typed in.
-  if (!/^https:\/\/res\.cloudinary\.com\//.test(url)) return null;
+  if (!url.startsWith('https://res.cloudinary.com/')) return null;
+  const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+  if (!cloud) throw new Error('CLOUDINARY_CLOUD_NAME isn’t set, so pictures can’t be downloaded');
+  if (new URL(url).pathname.split('/')[1] !== cloud) return null; // someone else's account
 
   const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
   if ([400, 404, 410].includes(res.status)) return null;
