@@ -99,11 +99,11 @@ test('ending early hands in every script', () => {
 test('the computer limit never interrupts an exam', () => {
   const room = running();
   const full = new Set(['x', 'y']);
-  const pc = (pcId: string, address: string) => ({ pcId, address });
-  assert.equal(r.pcAllowed(pc('new', 'z'), full, 2, room), false);
-  assert.equal(r.pcAllowed(pc('new', 'x'), full, 2, null), true);
-  assert.equal(r.pcAllowed(pc('pc-ada', 'z'), full, 2, room), true);
-  assert.equal(r.pcAllowed(pc('pc-ada', 'z'), full, 2, r.submit(room, 'ada', 'student', 20 * MIN)), false);
+  const who = (studentId: string, address: string) => ({ studentId, address });
+  assert.equal(r.seatAllowed(who('chi', 'z'), full, 2, room), false);
+  assert.equal(r.seatAllowed(who('chi', 'x'), full, 2, null), true);
+  assert.equal(r.seatAllowed(who('ada', 'z'), full, 2, room), true);
+  assert.equal(r.seatAllowed(who('ada', 'z'), full, 2, r.submit(room, 'ada', 'student', 20 * MIN)), false);
 });
 
 test('silly lengths are refused', () => {
