@@ -1,0 +1,139 @@
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { EngineError } from '../../core/src/index.ts';
+import type { Pc, School, Session } from './school.ts';
+
+const MAX_BODY = 1024 * 1024;
+
+interface Call {
+  school: School;
+  body: any;
+  id: string;
+  who: Session;
+  pc: Pc;
+  token: string;
+}
+type Who = 'anyone' | 'main-pc' | 'student' | 'staff' | 'admin';
+type Route = [method: string, path: string, who: Who, run: (c: Call) => unknown];
+
+/** `:id` is an exam, except where the path says otherwise. */
+const ROUTES: Route[] = [
+  ['GET', '/api/hello', 'anyone', ({ school }) => ({ app: 'acadmate', needsSetup: school.needsSetup() })],
+  ['POST', '/api/setup', 'main-pc', ({ school, body }) => school.setUp(body)],
+  ['POST', '/api/staff/sign-in', 'anyone', ({ school, body, pc }) => school.staffSignIn(body.username, body.password, pc)],
+  ['POST', '/api/student/sign-in', 'anyone', ({ school, body, pc }) => school.studentSignIn(body.admissionNo, body.pin, pc)],
+
+  ['GET', '/api/student/exams', 'student', ({ school, who }) => school.examsFor(who)],
+  ['POST', '/api/student/exams/:id/join', 'student', ({ school, who, id }) => school.join(who, id)],
+  ['GET', '/api/student/exams/:id/state', 'student', ({ school, who, id }) => school.stateFor(who, id)],
+  ['GET', '/api/student/exams/:id/paper', 'student', ({ school, who, id }) => school.paperFor(who, id)],
+  ['POST', '/api/student/exams/:id/answers', 'student', ({ school, who, id, body }) => school.saveAnswers(who, id, body)],
+  ['POST', '/api/student/exams/:id/submit', 'student', ({ school, who, id }) => school.submit(who, id)],
+  ['GET', '/api/student/exams/:id/result', 'student', ({ school, who, id }) => school.resultFor(who, id)],
+  ['POST', '/api/student/sign-out', 'student', ({ school, token }) => school.signOut(token)],
+
+  ['POST', '/api/staff/sign-out', 'staff', ({ school, token }) => school.signOut(token)],
+  ['GET', '/api/subjects', 'staff', ({ school }) => school.subjects()],
+  ['GET', '/api/classes', 'staff', ({ school }) => school.classes()],
+  ['GET', '/api/exams', 'staff', ({ school }) => school.examList()],
+  ['POST', '/api/exams', 'staff', ({ school, who, body }) => ({ id: school.createExam(who, body) })],
+  ['GET', '/api/exams/:id/live', 'staff', ({ school, id }) => school.live(id)],
+  ['GET', '/api/exams/:id/results', 'staff', ({ school, id }) => school.results(id)],
+
+  // Teachers prepare exams. Only an admin runs them.
+  ['POST', '/api/staff', 'admin', ({ school, body }) => school.addStaff(body)],
+  ['POST', '/api/classes', 'admin', ({ school, body }) => ({ id: school.addClass(body.name) })],
+  ['POST', '/api/classes/:id/students', 'admin', ({ school, id, body }) => school.addStudents(id, body.students)],
+  ['POST', '/api/students/:id/pin', 'admin', async ({ school, id }) => ({ pin: await school.newPinFor(id) })],
+  ['POST', '/api/exams/:id/open', 'admin', ({ school, id }) => school.openSignIn(id)],
+  ['POST', '/api/exams/:id/start', 'admin', ({ school, id }) => school.start(id)],
+  ['POST', '/api/exams/:id/pause', 'admin', ({ school, id }) => school.pause(id)],
+  ['POST', '/api/exams/:id/resume', 'admin', ({ school, id }) => school.resume(id)],
+  ['POST', '/api/exams/:id/end', 'admin', ({ school, id }) => school.end(id)],
+  ['POST', '/api/exams/:id/release', 'admin', ({ school, id }) => school.release(id)],
+  ['POST', '/api/exams/:id/admit', 'admin', ({ school, id, body }) => school.admit(id, body.studentId)],
+  ['POST', '/api/exams/:id/move', 'admin', ({ school, id, body }) => school.move(id, body.studentId)],
+  ['POST', '/api/exams/:id/add-time', 'admin', ({ school, id, body }) => school.addTime(id, body.minutes, body.studentId)],
+  ['POST', '/api/exams/:id/submit-for', 'admin', ({ school, id, body }) => school.submitFor(id, body.studentId)],
+];
+
+const TABLE = ROUTES.map(([method, path, who, run]) => ({ method, who, run, match: new RegExp(`^${path.replace(':id', '([\\w-]+)')}$`) }));
+const STATUS: Record<string, number> = { 'sign-in': 401, wrong: 401, forbidden: 403, 'not-found': 404, 'no-exam': 404, 'slow-down': 429, 'too-big': 413 };
+
+export function serve(school: School): Server {
+  const ticking = setInterval(() => {
+    try {
+      school.tick();
+    } catch (err) {
+      // A full disk, for example. The next second tries again.
+      console.error('tick failed', err);
+    }
+  }, 1000);
+
+  const server = createServer(async (req, res) => {
+    let status = 200;
+    let out: unknown;
+    try {
+      out = (await handle(school, req)) ?? { ok: true };
+    } catch (err) {
+      if (err instanceof EngineError) {
+        status = STATUS[err.code] ?? 409;
+        out = { code: err.code, message: err.message };
+      } else {
+        console.error(req.method, req.url?.split('?')[0], err);
+        status = 500;
+        out = { code: 'failed', message: 'Something went wrong on the main computer. Try again.' };
+      }
+    }
+    res.writeHead(status, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      ...(status === 413 ? { connection: 'close' } : {}),
+    });
+    res.end(JSON.stringify(out));
+  });
+  server.on('close', () => clearInterval(ticking));
+  return server;
+}
+
+async function handle(school: School, req: IncomingMessage): Promise<unknown> {
+  const path = (req.url ?? '/').split('?')[0];
+  for (const route of TABLE) {
+    const found = route.method === req.method && path.match(route.match);
+    if (!found) continue;
+    const token = req.headers.authorization?.replace(/^Bearer /, '') ?? '';
+    const who = token ? school.session(token) : null;
+    if (route.who === 'main-pc' && !isThisPc(req)) throw new EngineError('forbidden', 'Do this on the main computer.');
+    if (route.who === 'student' || route.who === 'staff' || route.who === 'admin') {
+      if (!who) throw new EngineError('sign-in', 'Sign in again.');
+      const allowed = route.who === 'admin' ? who.role === 'admin' : who.kind === route.who;
+      if (!allowed) throw new EngineError('forbidden', 'You are not allowed to do that.');
+    }
+    const address = req.socket.remoteAddress ?? 'unknown';
+    const pc = { address, pcId: String(req.headers['x-pc-id'] ?? '').slice(0, 64) || address };
+    const body = req.method === 'POST' ? await readBody(req) : {};
+    return route.run({ school, body, id: found[1] ?? '', who: who!, pc, token });
+  }
+  throw new EngineError('not-found', 'Not found.');
+}
+
+const isThisPc = (req: IncomingMessage) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
+
+async function readBody(req: IncomingMessage): Promise<any> {
+  // Browsers only send this type across sites after asking, and we never say yes.
+  if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new EngineError('bad-request', 'Send JSON.');
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of req) {
+    size += part.length;
+    if (size > MAX_BODY) throw new EngineError('too-big', 'That is too much to send at once.');
+    parts.push(part);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}');
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
+  } catch {
+    // Falls through.
+  }
+  throw new EngineError('bad-request', 'Send JSON.');
+}
