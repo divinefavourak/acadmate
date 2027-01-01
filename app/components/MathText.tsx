@@ -3,6 +3,7 @@
 import "katex/dist/katex.min.css";
 import { InlineMath, BlockMath } from "react-katex";
 import { Fragment } from "react";
+import { splitTables } from "@/lib/textTable";
 
 // Matches raw LaTeX commands (\frac, \sqrt, …) when no $ delimiters are present.
 // Deliberately does NOT treat a lone ^ or _ as math: those collide with prose and
@@ -39,20 +40,45 @@ export default function MathText({ text, className }: { text: string; className?
     );
   }
 
-  // Split on $$...$$ (block) and $...$ (inline)
-  const regex = /(\$\$[\s\S]+?\$\$|\$(?!\$)[\s\S]+?\$)/g;
-  const parts = text.split(regex);
-
   return (
     <span className={className} style={{ wordBreak: "break-word", whiteSpace: "pre-wrap" }}>
-      {parts.map((part, i) => {
-        if (part.startsWith("$$") && part.endsWith("$$"))
-          return <BlockMath key={i} math={part.slice(2, -2)} />;
-        if (part.startsWith("$") && part.endsWith("$"))
-          return <InlineMath key={i} math={part.slice(1, -1)} />;
-        // Plain text — apply markdown formatting
-        return <Fragment key={i}>{renderMarkdown(part)}</Fragment>;
-      })}
+      {splitTables(text).map((part, i) =>
+        "rows" in part ? <TextTable key={i} rows={part.rows} /> : <Fragment key={i}>{renderInline(part.text)}</Fragment>,
+      )}
+    </span>
+  );
+}
+
+function renderInline(text: string): React.ReactNode[] {
+  // Split on $$...$$ (block) and $...$ (inline)
+  return text.split(/(\$\$[\s\S]+?\$\$|\$(?!\$)[\s\S]+?\$)/g).map((part, i) => {
+    if (part.startsWith("$$") && part.endsWith("$$")) return <BlockMath key={i} math={part.slice(2, -2)} />;
+    if (part.startsWith("$") && part.endsWith("$")) return <InlineMath key={i} math={part.slice(1, -1)} />;
+    // Plain text — apply markdown formatting
+    return <Fragment key={i}>{renderMarkdown(part)}</Fragment>;
+  });
+}
+
+/** Spans, not <table>: question text often sits inside a <p>, where a real table isn't allowed. */
+function TextTable({ rows }: { rows: string[][] }) {
+  return (
+    <span className="my-3 block max-w-full overflow-x-auto whitespace-normal" style={{ wordBreak: "normal" }}>
+      <span role="table" className="table border-collapse text-[0.95em]">
+        {rows.map((cells, r) => (
+          <span key={r} role="row" className="table-row">
+            {cells.map((cell, c) => (
+              <span
+                key={c}
+                role="cell"
+                className={`table-cell border border-slate-300 px-3 py-1.5 align-top dark:border-slate-600 ${c > 0 && /^[\s\d.,()₦#%–-]+$/.test(cell) ? "text-right tabular-nums" : "text-left"}`}
+              >
+                {/* An empty cell in the source is stored as a dash. */}
+                {cell === "–" ? "" : renderInline(cell)}
+              </span>
+            ))}
+          </span>
+        ))}
+      </span>
     </span>
   );
 }
