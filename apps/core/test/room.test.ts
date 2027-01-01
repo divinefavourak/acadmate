@@ -10,6 +10,7 @@ const running = () => r.start(r.signIn(r.signIn(open(), at('ada'), 1), at('bola'
 test('nobody gets in before sign-in opens, and nothing can be written before Start', () => {
   const prepared = r.newRoom({ examId: 'e', minutes: 60, expected: ['ada'] }, 0);
   assert.throws(() => r.signIn(prepared, at('ada'), 0), { code: 'not-open' });
+  assert.throws(() => r.signIn(prepared, at('stranger'), 0), { code: 'not-open' });
   assert.throws(() => r.start(prepared, 0), { code: 'wrong-phase' });
   const waiting = r.signIn(open(), at('ada'), 1);
   assert.equal(r.canWrite(waiting, at('ada'), 2), false);

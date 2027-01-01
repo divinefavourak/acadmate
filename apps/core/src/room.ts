@@ -62,8 +62,9 @@ export function openSignIn(room: Room, now: number): Room {
 
 /** Also used when a student's PC reconnects. */
 export function signIn(room: Room, student: { studentId: string; pcId: string }, now: number): Room {
-  if (!room.expected.includes(student.studentId)) throw new EngineError('not-listed', 'You are not on the list for this exam.');
+  // First, because the list may only be filled in when sign-in opens.
   if (room.phase === 'prepared') throw new EngineError('not-open', 'Sign-in is not open yet. Wait for your teacher.');
+  if (!room.expected.includes(student.studentId)) throw new EngineError('not-listed', 'You are not on the list for this exam.');
   const seat = seatOf(room, student.studentId);
   if (seat?.submittedAt != null) throw new EngineError('submitted', 'You have already submitted this exam.');
   if (room.phase === 'ended') throw new EngineError('over', 'This exam is over.');
