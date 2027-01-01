@@ -60,4 +60,5 @@ if [ "${1:-}" = --with-settings ]; then
   echo "Saved $DIR/$name.env. It holds passwords and keys."
 fi
 
-find "$DIR" -maxdepth 1 -name 'acadmate-*.dump' -printf '%f\n' | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do rm -f "$DIR/$old"; done
+# Names carry the date, so sorting them sorts by age.
+printf '%s\n' "$DIR"/acadmate-*.dump | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do rm -f "$old"; done
