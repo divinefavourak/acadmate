@@ -8,7 +8,7 @@ import { DAY_MS, oneYearAfter, premiumDate, renewalStage, unusedMs } from './pre
 
 type Tx = Prisma.TransactionClient;
 
-const EMAILS_PER_DAY = 100; // the rest go the next morning; Gmail caps sends per day
+const EMAILS_PER_DAY = 100; // the rest wait for the next day: Gmail caps sends, and password resets share that cap
 const ENDED_EMAIL_WINDOW_MS = 7 * DAY_MS; // don't tell someone long after the fact
 const SEND_GAP_MS = 1500; // pace sends so Gmail doesn't see a burst
 const CHANGE_DUE = 366;
@@ -128,6 +128,8 @@ export class PremiumService {
   async sendYearlyChangeEmails(): Promise<number> {
     const users = await this.prisma.user.findMany({
       where: { plan: 'PREMIUM', premiumNotice: CHANGE_DUE, premiumUntil: { not: null } },
+      orderBy: { createdAt: 'asc' },
+      take: EMAILS_PER_DAY,
       select: NOTICE_SELECT,
     });
     return this.sendNotices(users.map((user) => ({ user, notice: 365 })));
