@@ -31,15 +31,6 @@ function renderMarkdown(text: string): React.ReactNode[] {
 export default function MathText({ text, className }: { text: string; className?: string }) {
   if (!text) return null;
 
-  // If no $ delimiters but raw LaTeX commands present, render whole string as math
-  if (!text.includes("$") && RAW_LATEX_RE.test(text)) {
-    return (
-      <span className={className} style={{ wordBreak: "break-word" }}>
-        <InlineMath math={text} />
-      </span>
-    );
-  }
-
   return (
     <span className={className} style={{ wordBreak: "break-word", whiteSpace: "pre-wrap" }}>
       {splitTables(text).map((part, i) =>
@@ -49,7 +40,10 @@ export default function MathText({ text, className }: { text: string; className?
   );
 }
 
-function renderInline(text: string): React.ReactNode[] {
+function renderInline(text: string): React.ReactNode {
+  // No $ delimiters but raw LaTeX commands present: the whole piece is math
+  if (!text.includes("$") && RAW_LATEX_RE.test(text)) return <InlineMath math={text} />;
+
   // Split on $$...$$ (block) and $...$ (inline)
   return text.split(/(\$\$[\s\S]+?\$\$|\$(?!\$)[\s\S]+?\$)/g).map((part, i) => {
     if (part.startsWith("$$") && part.endsWith("$$")) return <BlockMath key={i} math={part.slice(2, -2)} />;
@@ -72,8 +66,7 @@ function TextTable({ rows }: { rows: string[][] }) {
                 role="cell"
                 className={`table-cell border border-slate-300 px-3 py-1.5 align-top dark:border-slate-600 ${c > 0 && /^[\s\d.,()₦#%–-]+$/.test(cell) ? "text-right tabular-nums" : "text-left"}`}
               >
-                {/* An empty cell in the source is stored as a dash. */}
-                {cell === "–" ? "" : renderInline(cell)}
+                {renderInline(cell)}
               </span>
             ))}
           </span>
