@@ -1,12 +1,16 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { screens } from './screens.ts';
 import { EngineError } from '../../core/src/index.ts';
+import type { Licensing } from './licensing.ts';
+import { addresses } from './machine.ts';
 import type { Pc, School, Session } from './school.ts';
 
 const MAX_BODY = 1024 * 1024;
 
 interface Call {
   school: School;
+  licensing: Licensing | null;
+  port: number;
   body: any;
   id: string;
   who: Session;
@@ -43,6 +47,9 @@ const ROUTES: Route[] = [
   ['GET', '/api/exams/:id/results', 'staff', ({ school, id }) => school.results(id)],
 
   // Teachers prepare exams. Only an admin runs them.
+  ['GET', '/api/licence', 'staff', ({ licensing, port }) => ({ licence: licensing?.view() ?? null, addresses: addresses().map((a) => `http://${a}:${port}`) })],
+  ['POST', '/api/licence/activate', 'admin', ({ licensing, body }) => licensing?.activate(body.key)],
+  ['POST', '/api/licence/update', 'admin', ({ licensing }) => licensing?.startUpdate()],
   ['GET', '/api/staff', 'admin', ({ school }) => school.staffList()],
   ['POST', '/api/staff', 'admin', ({ school, body }) => school.addStaff(body)],
   ['POST', '/api/classes', 'admin', ({ school, body }) => ({ id: school.addClass(body.name) })],
@@ -65,7 +72,7 @@ const TABLE = ROUTES.map(([method, path, who, run]) => ({ method, who, run, matc
 const STATUS: Record<string, number> = { 'sign-in': 401, wrong: 401, forbidden: 403, 'not-found': 404, 'no-exam': 404, 'slow-down': 429, 'too-big': 413 };
 
 /** `ui` is the folder of built screens. */
-export function serve(school: School, ui?: string): Server {
+export function serve(school: School, ui?: string, licensing: Licensing | null = null): Server {
   const files = ui ? screens(ui) : null;
   const ticking = setInterval(() => {
     try {
@@ -81,7 +88,7 @@ export function serve(school: School, ui?: string): Server {
     let status = 200;
     let out: unknown;
     try {
-      out = (await handle(school, req)) ?? { ok: true };
+      out = (await handle(school, licensing, req)) ?? { ok: true };
     } catch (err) {
       if (err instanceof EngineError) {
         status = STATUS[err.code] ?? 409;
@@ -104,7 +111,7 @@ export function serve(school: School, ui?: string): Server {
   return server;
 }
 
-async function handle(school: School, req: IncomingMessage): Promise<unknown> {
+async function handle(school: School, licensing: Licensing | null, req: IncomingMessage): Promise<unknown> {
   const path = (req.url ?? '/').split('?')[0];
   for (const route of TABLE) {
     const found = route.method === req.method && path.match(route.match);
@@ -120,7 +127,7 @@ async function handle(school: School, req: IncomingMessage): Promise<unknown> {
     const address = req.socket.remoteAddress ?? 'unknown';
     const pc = { address, pcId: String(req.headers['x-pc-id'] ?? '').slice(0, 64) || address };
     const body = req.method === 'POST' ? await readBody(req) : {};
-    return route.run({ school, body, id: found[1] ?? '', who: who!, pc, token });
+    return route.run({ school, licensing, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', who: who!, pc, token });
   }
   throw new EngineError('not-found', 'Not found.');
 }

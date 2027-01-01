@@ -64,9 +64,11 @@ export class School {
   private readonly packs = new Map<string, PackContents>();
   private readonly exams = new Map<string, Exam>();
   private readonly sessions = new Map<string, Session>();
-  private readonly attempts = new Attempts();
+  private attempts = new Attempts();
   private readonly options: SchoolOptions;
   private readonly clock: () => number;
+  /** Added to the clock once the real time is known. */
+  private shift = 0;
   private aliveSavedAt = 0;
   private settingUp = false;
 
@@ -100,7 +102,23 @@ export class School {
   }
 
   now(): number {
-    return this.clock();
+    return this.clock() + this.shift;
+  }
+
+  /** An exam students are in, or may sign in to. */
+  examOn(): boolean {
+    return [...this.exams.values()].some((e) => ['signin', 'running', 'paused'].includes(e.room.phase));
+  }
+
+  /** Corrects the clock from a time we signed. Never during an exam. */
+  trustTime(real: number): void {
+    const wrongBy = real - this.now();
+    if (this.examOn() || !Number.isFinite(wrongBy) || Math.abs(wrongBy) < 60_000) return;
+    this.shift += wrongBy;
+    for (const s of this.sessions.values()) s.seenAt += wrongBy;
+    this.attempts = new Attempts();
+    this.setSetting('aliveAt', String(this.now()));
+    this.aliveSavedAt = this.now();
   }
 
   // ─── Question packs ────────────────────────────────────────────────────────
@@ -116,6 +134,10 @@ export class School {
   // Packs stay encrypted on the disk and are only open in memory.
   private keepPack(pack: PackContents): void {
     this.packs.set(pack.subject.id, pack);
+  }
+
+  packVersions(): Map<string, number> {
+    return new Map((this.db.prepare('SELECT subjectId, version FROM packs').all() as { subjectId: string; version: number }[]).map((p) => [p.subjectId, p.version]));
   }
 
   /** With how many questions each exam has. */
@@ -264,6 +286,7 @@ export class School {
     const who = { studentId, address };
     const connected = this.connected('address');
     const limit = this.options.computers();
+    if (!limit) throw fail('not-ready', 'This school is not set up yet. Tell your teacher.');
     if (rooms.seatAllowed(who, connected, limit, null)) return;
     if ([...this.exams.values()].some((e) => rooms.seatAllowed(who, connected, limit, e.room))) return;
     throw fail('too-many-pcs', `Your school's licence covers ${limit} computers, and they are all in use.`);
@@ -412,7 +435,7 @@ export class School {
   }
 
   private needLicence(): void {
-    if (this.options.licensed && !this.options.licensed()) throw fail('licence', "Your school's licence has ended. Renew it to start exams.");
+    if (this.options.licensed && !this.options.licensed()) throw fail('licence', "Your school needs a running licence to start exams. See the School page.");
   }
 
   release(examId: string): void {
@@ -642,11 +665,11 @@ export class School {
 
   // ─── Settings ──────────────────────────────────────────────────────────────
 
-  private setting(name: string): string | null {
+  setting(name: string): string | null {
     return (this.db.prepare('SELECT value FROM settings WHERE name = ?').get(name) as { value: string } | undefined)?.value ?? null;
   }
 
-  private setSetting(name: string, value: string): void {
+  setSetting(name: string, value: string): void {
     this.db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value').run(name, value);
   }
 }

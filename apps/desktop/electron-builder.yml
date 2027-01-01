@@ -1,0 +1,23 @@
+appId: ng.com.acadmate.school
+productName: Acadmate
+copyright: Acadmate
+directories:
+  output: release
+  buildResources: installer
+files:
+  - dist/**
+  - package.json
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  icon: ../../public/brand/icon-512.png
+  # No certificate yet, so Windows warns when it is installed.
+  signAndEditExecutable: true
+nsis:
+  artifactName: Acadmate-Setup-${version}.exe
+  # For every account on the PC, and so the firewall can be opened.
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: false
+  include: installer/installer.nsh
+  createDesktopShortcut: always
+publish: null

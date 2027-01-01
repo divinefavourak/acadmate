@@ -1,17 +1,27 @@
 {
-  "name": "@acadmate/desktop",
+  "name": "acadmate",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server/main.ts",
+    "dev": "node server/main.ts",
     "test": "node --test test/*.test.ts",
     "load": "node test/load.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "node build.mjs",
+    "installer": "electron-builder --win --publish never"
   },
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.9.3"
-  }
+  },
+  "description": "Acadmate for schools",
+  "author": "Acadmate",
+  "main": "dist/main.mjs"
 }
