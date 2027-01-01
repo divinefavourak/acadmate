@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { loadPrivateKey, newKeyPair, signLicence } from '../../../acadmate-api/src/modules/licences/licence-file.ts';
 import { answerSearches, search } from '../server/discovery.ts';
-import { Licensing } from '../server/licensing.ts';
+import { Licensing, type LicensingOptions } from '../server/licensing.ts';
 import { School } from '../server/school.ts';
 import { folder, MIN, pack } from './helpers.ts';
 
@@ -14,11 +14,13 @@ const YEAR = 365 * DAY;
 const NOW = Date.parse('2027-01-10T08:00:00Z');
 const MACHINE = 'a'.repeat(40);
 
+interface Refusal { status: number; error: string; message: string }
+
 /** Stands in for acadmate-api, and signs with its own code. */
 async function setUp(t: TestContext) {
   const keys = newKeyPair();
   const packs = [pack('MTH', 5), pack('PHY', 5)].map(([version, data, key], i) => ({ id: `p${i}`, subject: { id: ['mth', 'phy'][i], name: ['Maths', 'Physics'][i] }, version, data, key }));
-  const online = { down: false, refuse: null as null | { status: number; error: string; message: string }, now: NOW, endsAt: NOW + YEAR, computers: 2, spoil: false, downloads: 0 };
+  const online = { down: false, refuse: null as null | Refusal, refusePacks: null as null | Refusal, now: NOW, endsAt: NOW + YEAR, computers: 2, spoil: false, downloads: 0 };
   const server = createServer(async (req, res) => {
     const send = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (online.down) return void req.socket.destroy();
@@ -33,6 +35,7 @@ async function setUp(t: TestContext) {
       });
     }
     if (!String(req.headers['x-licence']).startsWith('ACL1.')) return void send(401, { error: 'x', message: 'A valid school licence is needed.' });
+    if (online.refusePacks) return void send(online.refusePacks.status, online.refusePacks);
     if (req.url === '/app/packs') {
       return void send(200, { packs: packs.map(({ data, key, ...p }) => ({ ...p, size: data.length, sha256: createHash('sha256').update(data).digest('hex'), key: Buffer.from(key).toString('base64') })) });
     }
@@ -45,8 +48,8 @@ async function setUp(t: TestContext) {
   const at = folder();
   const time = { now: NOW };
   const opened: School[] = [];
-  const open = async (machineId = MACHINE) => {
-    const licensing = new Licensing({ api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, publicKey: keys.publicKey, machineId, machineName: 'Main', appVersion: '1' });
+  const open = async (more: Partial<LicensingOptions> = {}) => {
+    const licensing = new Licensing({ api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, publicKey: keys.publicKey, machineId: MACHINE, machineName: 'Main', appVersion: '1', pcClock: () => time.now, ...more });
     const school = await School.open({ file: at.file, computers: licensing.computers, licensed: licensing.licensed, clock: () => time.now });
     await licensing.attach(school);
     opened.push(school);
@@ -131,19 +134,30 @@ test('copying the data to another PC does not copy the licence', async (t) => {
   await licensing.activate('GOOD');
   await licensing.finished();
   s.close();
-  const other = await s.open('b'.repeat(40));
+  const other = await s.open({ machineId: 'b'.repeat(40) });
   assert.deepEqual([other.licensing.status(), other.licensing.computers(), other.licensing.licensed()], ['wrong-pc', 0, false]);
 });
 
 test('activating corrects a PC whose clock is years out, either way', async (t) => {
-  for (const wrong of ['2015-01-01', '2040-01-01']) {
+  for (const wrong of ['2015-01-01', '2040-01-01'].map((d) => Date.parse(d))) {
     const s = await setUp(t);
-    s.time.now = Date.parse(wrong);
+    s.time.now = wrong;
     const { licensing, school } = await s.open();
     await licensing.activate('GOOD');
     await licensing.finished();
     assert.equal(licensing.status(), 'active');
     assert.equal(school.now(), NOW);
+    // Still right the next day, offline, with the clock still wrong.
+    s.online.down = true;
+    s.close();
+    s.time.now += DAY;
+    const next = await s.open();
+    assert.equal(next.licensing.status(), 'active');
+    assert.ok(Math.abs(next.school.now() - NOW) <= DAY);
+    // And after someone corrects Windows.
+    s.close();
+    s.time.now = NOW + 3 * DAY;
+    assert.equal((await s.open()).school.now(), NOW + 3 * DAY);
   }
 });
 
@@ -151,7 +165,51 @@ test('a student PC finds the main PC', async (t) => {
   const socket = answerSearches(4700, () => 'Test School', 47_011);
   t.after(() => socket.close());
   await new Promise((done) => socket.once('listening', done));
-  const found = await search(300, 47_011);
+  const found = await search(300, 47_011, ['127.0.0.1']);
   assert.equal(found.length, 1);
   assert.deepEqual([found[0].port, found[0].school], [4700, 'Test School']);
+});
+
+test('a licence cancelled between two requests stops too', async (t) => {
+  const s = await setUp(t);
+  const { licensing } = await s.open();
+  await licensing.activate('GOOD');
+  await licensing.finished();
+  s.online.refusePacks = { status: 403, error: 'LICENCE_REVOKED', message: 'This licence has been cancelled.' };
+  licensing.startUpdate();
+  await licensing.finished();
+  assert.deepEqual([licensing.status(), licensing.licensed()], ['stopped', false]);
+});
+
+test('an automatic check still shows a damaged download', async (t) => {
+  const s = await setUp(t);
+  const { licensing } = await s.open();
+  await licensing.activate('GOOD');
+  await licensing.finished();
+  Object.assign(s.packs[1], { version: 2 });
+  s.online.spoil = true;
+  s.time.now += 2 * DAY;
+  await licensing.check();
+  assert.match(licensing.view().problem, /did not download properly/);
+});
+
+test('says so when the date is why the internet looks off', async (t) => {
+  const s = await setUp(t);
+  s.time.now = Date.parse('2015-01-01');
+  const { licensing } = await s.open({ fetch: async () => { throw new Error('certificate'); } });
+  await assert.rejects(licensing.activate('GOOD'), /date is wrong. It says 1 January 2015/);
+});
+
+test('leaves nothing running when the port is taken', async (t) => {
+  const { startSchool } = await import('../server/start.ts');
+  const busy = createServer().listen(0);
+  await new Promise((done) => busy.once('listening', done));
+  const at = folder();
+  t.after(() => { busy.close(); at.remove(); });
+  const timers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+  const before = timers();
+  const { dirname } = await import('node:path');
+  await assert.rejects(startSchool({ folder: dirname(at.file), ui: dirname(at.file), port: (busy.address() as AddressInfo).port, licence: 5 }), { code: 'EADDRINUSE' });
+  await new Promise((done) => setImmediate(done));
+  assert.equal(timers(), before);
 });

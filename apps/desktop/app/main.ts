@@ -18,6 +18,8 @@ let window: BrowserWindow | null = null;
 let running: Running | null = null;
 let locked = false;
 let leaving = false;
+/** Goes up with each choice on the start page, so a slow answer to an old one is ignored. */
+let choice = 0;
 let refocus: NodeJS.Timeout | undefined;
 
 // Each Windows account would otherwise start its own, and the second can't have the port.
@@ -145,6 +147,7 @@ ipcMain.handle('search', (event) => {
 });
 ipcMain.handle('be-main', async (event) => {
   fromStart(event);
+  choice++;
   try {
     await startMain();
   } catch (err) {
@@ -156,6 +159,7 @@ ipcMain.handle('be-main', async (event) => {
 });
 ipcMain.handle('be-student', async (event, typed: unknown) => {
   fromStart(event);
+  const mine = ++choice;
   const server = tidyServer(typed);
   if (!server) return 'That address isn’t right. It looks like 192.168.1.5';
   try {
@@ -164,12 +168,14 @@ ipcMain.handle('be-student', async (event, typed: unknown) => {
   } catch {
     return 'No Acadmate main computer answered there. Check that it is on and on the same network.';
   }
+  if (mine !== choice) return '';
   saveConfig({ mode: 'student', server });
   await window?.loadURL(`${server}/`);
   return '';
 });
 ipcMain.handle('forget', (event) => {
   fromStart(event);
+  choice++;
   saveConfig({ mode: null, server: null });
 });
 ipcMain.on('lock', (event, on: unknown) => {

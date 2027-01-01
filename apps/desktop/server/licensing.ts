@@ -9,6 +9,8 @@ import type { School } from './school.ts';
 const DAY_MS = 24 * 60 * 60_000;
 /** Gives up when nothing arrives for this long. Slow internet is fine. */
 const SILENT_MS = 60_000;
+/** What an automatic check keeps to itself: no internet, or an exam, is normal. */
+const NORMAL = ['offline', 'online', 'exam-on'];
 const BIGGEST_PACK = 300 * 1024 * 1024;
 
 export interface LicensingOptions {
@@ -19,6 +21,8 @@ export interface LicensingOptions {
   machineName: string;
   appVersion: string;
   fetch?: typeof fetch;
+  /** For tests. */
+  pcClock?: () => number;
 }
 
 interface PackInfo {
@@ -40,6 +44,7 @@ export class Licensing {
   private updating: Promise<void> | null = null;
   private progress: { subject: string; done: number; total: number } | null = null;
   private problem = '';
+  private problemCode = '';
 
   constructor(options: LicensingOptions) {
     this.options = options;
@@ -91,9 +96,12 @@ export class Licensing {
     if (this.updating) return;
     if (this.needSchool().examOn()) throw new EngineError('exam-on', 'Wait until the exam is over, then update.');
     this.problem = '';
+    this.problemCode = '';
     this.updating = this.update()
       .catch((err) => {
         this.problem = err instanceof EngineError ? err.message : 'The update stopped. Try again.';
+        this.problemCode = err instanceof EngineError ? err.code : '';
+        if (err instanceof EngineError && (err.code === 'LICENCE_REVOKED' || err.code === 'LICENCE_MOVED')) this.stop(err.message);
         if (!(err instanceof EngineError)) console.error('update failed', err);
       })
       .finally(() => {
@@ -109,8 +117,7 @@ export class Licensing {
     if (this.updating || this.status() === 'none' || school.examOn() || school.now() - last < DAY_MS) return;
     this.startUpdate();
     await this.updating;
-    // No internet is normal here, so it isn't shown as a problem.
-    this.problem = '';
+    if (NORMAL.includes(this.problemCode)) this.problem = '';
   }
 
   async finished(): Promise<void> {
@@ -122,7 +129,9 @@ export class Licensing {
     const key = school.setting('licenceKey');
     if (!key) throw new EngineError('bad-key', 'Enter your licence key.');
     await this.fetchLicence(key);
-    const { packs } = (await (await this.ask('/app/packs', { headers: { 'x-licence': this.file } })).json()) as { packs: PackInfo[] };
+    const { packs } = await this.ask('/app/packs', { headers: { 'x-licence': this.file }, signal: AbortSignal.timeout(SILENT_MS) })
+      .then((res) => res.json() as Promise<{ packs: PackInfo[] }>)
+      .catch((err) => { throw err instanceof EngineError ? err : offline(); });
     const have = school.packVersions();
     const wanted = packs.filter((p) => have.get(p.subject.id) !== p.version);
     for (const [i, pack] of wanted.entries()) {
@@ -174,7 +183,8 @@ export class Licensing {
     } catch (err) {
       // Only about the licence this PC already uses, not a mistyped one.
       if (err instanceof EngineError && (err.code === 'LICENCE_REVOKED' || err.code === 'LICENCE_IN_USE') && key === school.setting('licenceKey')) this.stop(err.message);
-      throw err instanceof EngineError ? err : offline();
+      if (err instanceof EngineError && err.code !== 'offline') throw err;
+      throw (await this.wrongDate()) ?? offline();
     }
     const licence = await readLicence(String(body.licence), this.options.publicKey);
     if (!licence || licence.machineId !== machineId) throw new EngineError('bad-licence', 'The licence could not be checked. Update the app and try again.');
@@ -184,6 +194,27 @@ export class Licensing {
     await this.read(body.licence);
     // Signed by us just now, so it is the right time even when this PC's clock is wrong.
     school.trustTime(Date.parse(licence.issuedAt));
+  }
+
+  /**
+   * With the date far out, Windows rejects every secure site and it looks like no
+   * internet. Plain HTTP still gives the time. It isn't signed, so it is only used
+   * for this message, never to set the clock.
+   */
+  private async wrongDate(): Promise<EngineError | null> {
+    try {
+      const res = await fetch(this.options.api.replace(/^https:/, 'http:'), { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(8000) });
+      const real = Date.parse(res.headers.get('date') ?? '');
+      if (!(Math.abs(real - this.pcTime()) > DAY_MS)) return null;
+      const shown = new Date(this.pcTime()).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      return new EngineError('wrong-date', `This computer's date is wrong. It says ${shown}. Correct it in Windows, then try again.`);
+    } catch {
+      return null;
+    }
+  }
+
+  private pcTime(): number {
+    return (this.options.pcClock ?? Date.now)();
   }
 
   private stop(why: string): void {

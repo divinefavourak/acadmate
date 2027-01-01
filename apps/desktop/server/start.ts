@@ -27,12 +27,13 @@ export async function startSchool(o: { folder: string; ui: string; port?: number
     computers: licensing ? licensing.computers : () => fixed,
     licensed: licensing?.licensed,
   });
+  let server: Server | null = null;
   try {
     await licensing?.attach(school);
-    const server = serve(school, o.ui, licensing);
+    const http = (server = serve(school, o.ui, licensing));
     await new Promise<void>((done, fail) => {
-      server.once('error', fail);
-      server.listen(port, done);
+      http.once('error', fail);
+      http.listen(port, done);
     });
     const searches = answerSearches(port, () => licensing?.view().school ?? '');
     const check = () => void licensing?.check().catch((err) => console.error('licence check failed', err));
@@ -43,13 +44,15 @@ export async function startSchool(o: { folder: string; ui: string; port?: number
       clearInterval(checking);
       searches.close();
       await new Promise<void>((done) => {
-        server.close(() => done());
-        server.closeAllConnections();
+        http.close(() => done());
+        http.closeAllConnections();
       });
       school.close();
     };
-    return { school, server, stop };
+    return { school, server: http, stop };
   } catch (err) {
+    // Also stops its once-a-second work, even if it never listened.
+    server?.close();
     school.close();
     throw err;
   }

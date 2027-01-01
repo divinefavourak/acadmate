@@ -24,7 +24,7 @@ export function answerSearches(port: number, school: () => string, listenOn = DI
   return socket;
 }
 
-export function search(ms = 1500, port = DISCOVERY_PORT): Promise<Found[]> {
+export function search(ms = 1500, port = DISCOVERY_PORT, addresses = ['255.255.255.255', ...broadcasts()]): Promise<Found[]> {
   return new Promise((done) => {
     const found = new Map<string, Found>();
     const socket = createSocket('udp4');
@@ -34,7 +34,7 @@ export function search(ms = 1500, port = DISCOVERY_PORT): Promise<Found[]> {
       done([...found.values()]);
     };
     const ask = () => {
-      for (const address of ['255.255.255.255', '127.0.0.1', ...broadcasts()]) socket.send(QUESTION, port, address, () => {});
+      for (const address of addresses) socket.send(QUESTION, port, address, () => {});
     };
     const again = setInterval(ask, 500);
     socket.on('message', (message, from) => {

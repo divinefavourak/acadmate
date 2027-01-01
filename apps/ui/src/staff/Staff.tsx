@@ -23,7 +23,7 @@ export function Staff() {
     else sessionStorage.removeItem('staff');
     setMe(next);
   };
-  if (!me) return <Door onDone={change} />;
+  if (!me) return <Door onDone={(next) => { if (next.role !== 'admin' && (view.name === 'school' || view.name === 'staff')) setView({ name: 'exams' }); change(next); }} />;
   return <Inside key={me.token} me={me} view={view} setView={setView} out={() => change(null)} />;
 }
 
@@ -43,7 +43,7 @@ function Inside({ me, view, setView, out }: { me: StaffMe; view: View; setView: 
       </header>
       <main className="wide">
         {pc.data?.licence && <LicenceWarning licence={pc.data.licence} admin={admin} />}
-        {view.name === 'school' && admin && <SchoolPage me={me} pc={pc.data} refresh={pc.refresh} />}
+        {view.name === 'school' && admin && <SchoolPage me={me} pc={pc.data} error={pc.error} refresh={pc.refresh} />}
         {view.name === 'exams' && <Exams me={me} onOut={out} onNew={() => setView({ name: 'new' })} onOpen={(id) => setView({ name: 'exam', id })} />}
         {view.name === 'new' && <NewExam me={me} onDone={(id) => setView({ name: 'exam', id })} onCancel={() => setView({ name: 'exams' })} />}
         {view.name === 'exam' && <ExamPage key={view.id} id={view.id} me={me} onOut={out} onBack={() => setView({ name: 'exams' })} />}

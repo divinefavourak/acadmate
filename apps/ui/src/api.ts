@@ -19,10 +19,10 @@ function pcId(): string {
   return id;
 }
 
-export async function api<T = unknown>(method: 'GET' | 'POST', path: string, o: { token?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T = unknown>(method: 'GET' | 'POST', path: string, o: { token?: string; body?: unknown; timeout?: number } = {}): Promise<T> {
   let res: Response;
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 10_000);
+  const timer = setTimeout(() => stop.abort(), o.timeout ?? 10_000);
   try {
     res = await fetch(`/api${path}`, {
       method,

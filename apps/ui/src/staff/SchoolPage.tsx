@@ -33,13 +33,13 @@ export function LicenceWarning({ licence, admin }: { licence: LicenceView; admin
   return <Notice kind={status === 'none' || status === 'grace' ? 'info' : 'bad'}>{text}</Notice>;
 }
 
-export function SchoolPage({ me, pc, refresh }: { me: StaffMe; pc: MainPc | null; refresh: () => void }) {
+export function SchoolPage({ me, pc, error, refresh }: { me: StaffMe; pc: MainPc | null; error: string; refresh: () => void }) {
   const action = useAction();
   const subjects = usePoll(() => api<{ id: string; name: string; questions: number }[]>('GET', '/subjects', { token: me.token }), 5000);
-  if (!pc) return <p className="lead">One moment…</p>;
+  if (!pc) return error ? <Notice>{error}</Notice> : <p className="lead">One moment…</p>;
   const l = pc.licence;
   const needsKey = l && ['none', 'wrong-pc', 'stopped'].includes(l.status);
-  const send = (path: string, body?: object) => action.run(async () => { await api('POST', path, { token: me.token, body }); refresh(); });
+  const send = (path: string, body?: object) => action.run(async () => { await api('POST', path, { token: me.token, body, timeout: 45_000 }); refresh(); });
   return (
     <>
       <h1>{l?.school ?? 'School'}</h1>

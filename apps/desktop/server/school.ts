@@ -67,6 +67,7 @@ export class School {
   private attempts = new Attempts();
   private readonly options: SchoolOptions;
   private readonly clock: () => number;
+  private readonly pcClock: () => number;
   /** Added to the clock once the real time is known. */
   private shift = 0;
   private aliveSavedAt = 0;
@@ -77,8 +78,13 @@ export class School {
     this.db = openDb(options.file);
     // Starts at the Windows time, or the last time we saw if Windows has gone back (a flat
     // battery resets it), then counts on by itself. Changing the clock can't touch an exam.
-    const source = options.clock ?? Date.now;
-    const base = latestTime(source(), Number(this.setting('aliveAt') ?? 0));
+    this.pcClock = options.clock ?? Date.now;
+    const aliveAt = Number(this.setting('aliveAt') ?? 0);
+    // A Windows clock known to run ahead. Once someone corrects it, taking this off
+    // would land in the past, so it is no longer used.
+    const ahead = Number(this.setting('clockAhead') ?? 0);
+    const source = this.pcClock() - ahead >= aliveAt - 60_000 ? () => this.pcClock() - ahead : this.pcClock;
+    const base = latestTime(source(), aliveAt);
     const from = performance.now();
     this.clock = options.clock ? () => Math.max(base, source()) : () => Math.round(base + performance.now() - from);
   }
@@ -118,6 +124,7 @@ export class School {
     for (const s of this.sessions.values()) s.seenAt += wrongBy;
     this.attempts = new Attempts();
     this.setSetting('aliveAt', String(this.now()));
+    this.setSetting('clockAhead', String(Math.max(0, Math.round(this.pcClock() - real))));
     this.aliveSavedAt = this.now();
   }
 

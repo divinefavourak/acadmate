@@ -26,8 +26,7 @@ async function look(last: string | null): Promise<void> {
     if (last && !(await acadmatePc.beStudent(last))) return;
     const found = await acadmatePc.search();
     if (!looking) return;
-    // The address can change overnight, so a lone main PC is used without asking.
-    if (last && found.length === 1 && !(await acadmatePc.beStudent(`${found[0].address}:${found[0].port}`))) return;
+    // Never joins a new one by itself: any PC on the network could answer and collect PINs.
     draw(found);
     await new Promise((next) => setTimeout(next, 2500));
   }

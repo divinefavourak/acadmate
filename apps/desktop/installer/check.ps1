@@ -8,8 +8,8 @@ $exe = "$env:ProgramFiles\Acadmate\Acadmate.exe"
 $data = "$env:ProgramData\Acadmate"
 if (!(Test-Path $exe)) { throw "$exe was not installed" }
 if ((icacls $data | Out-String) -notmatch 'BUILTIN\\Users:\(OI\)\(CI\)\(M\)') { throw 'Other Windows accounts cannot use the data folder' }
-$rule = Get-NetFirewallRule -DisplayName 'Acadmate'
-if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Allow') { throw 'The firewall rule is missing' }
+$rules = @(Get-NetFirewallRule -DisplayName 'Acadmate' | Where-Object { $_.Enabled -eq 'True' -and $_.Action -eq 'Allow' })
+if ($rules.Count -ne 2) { throw "Expected 2 firewall rules, found $($rules.Count)" }
 
 '{"mode":"main"}' | Set-Content "$data\config.json" -Encoding ascii
 $app = Start-Process $exe -PassThru
@@ -22,9 +22,8 @@ if ((Invoke-WebRequest http://localhost:4700/staff -UseBasicParsing).Content -no
 
 # As a student PC would find it and reach it: over the network address, not localhost.
 $found = node -e "import('./server/discovery.ts').then(async (d) => { const [f] = await d.search(3000); console.log(f ? f.address + ':' + f.port : '') })"
-if (!$found) { throw 'A student PC could not find it' }
-$address = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' })[0].IPAddress
-if ((Invoke-RestMethod "http://${address}:4700/api/hello").app -ne 'acadmate') { throw "No answer on $address" }
+if (!$found -or $found -match '^127\.') { throw 'A student PC could not find it' }
+if ((Invoke-RestMethod "http://$found/api/hello").app -ne 'acadmate') { throw "No answer on $found" }
 
 # The admin, and a licence key that doesn't exist, which checks the machine id and the live service.
 $pw = [guid]::NewGuid().ToString()
