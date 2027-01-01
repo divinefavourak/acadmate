@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The Windows and Android apps have their own checks.
+    "apps/**",
   ]),
 ]);
 
