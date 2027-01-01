@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { EngineError } from '../../core/src/index.ts';
-import type { School, Session } from './school.ts';
+import type { Pc, School, Session } from './school.ts';
 
 const MAX_BODY = 1024 * 1024;
 
@@ -9,7 +9,7 @@ interface Call {
   body: any;
   id: string;
   who: Session;
-  pcId: string;
+  pc: Pc;
   token: string;
 }
 type Who = 'anyone' | 'main-pc' | 'student' | 'staff' | 'admin';
@@ -19,8 +19,8 @@ type Route = [method: string, path: string, who: Who, run: (c: Call) => unknown]
 const ROUTES: Route[] = [
   ['GET', '/api/hello', 'anyone', ({ school }) => ({ app: 'acadmate', needsSetup: school.needsSetup() })],
   ['POST', '/api/setup', 'main-pc', ({ school, body }) => school.setUp(body)],
-  ['POST', '/api/staff/sign-in', 'anyone', ({ school, body, pcId }) => school.staffSignIn(body.username, body.password, pcId)],
-  ['POST', '/api/student/sign-in', 'anyone', ({ school, body, pcId }) => school.studentSignIn(body.admissionNo, body.pin, pcId)],
+  ['POST', '/api/staff/sign-in', 'anyone', ({ school, body, pc }) => school.staffSignIn(body.username, body.password, pc)],
+  ['POST', '/api/student/sign-in', 'anyone', ({ school, body, pc }) => school.studentSignIn(body.admissionNo, body.pin, pc)],
 
   ['GET', '/api/student/exams', 'student', ({ school, who }) => school.examsFor(who)],
   ['POST', '/api/student/exams/:id/join', 'student', ({ school, who, id }) => school.join(who, id)],
@@ -109,9 +109,10 @@ async function handle(school: School, req: IncomingMessage): Promise<unknown> {
       const allowed = route.who === 'admin' ? who.role === 'admin' : who.kind === route.who;
       if (!allowed) throw new EngineError('forbidden', 'You are not allowed to do that.');
     }
-    const pcId = String(req.headers['x-pc-id'] ?? '').slice(0, 64) || req.socket.remoteAddress || 'unknown';
+    const address = req.socket.remoteAddress ?? 'unknown';
+    const pc = { address, pcId: String(req.headers['x-pc-id'] ?? '').slice(0, 64) || address };
     const body = req.method === 'POST' ? await readBody(req) : {};
-    return route.run({ school, body, id: found[1] ?? '', who: who!, pcId, token });
+    return route.run({ school, body, id: found[1] ?? '', who: who!, pc, token });
   }
   throw new EngineError('not-found', 'Not found.');
 }

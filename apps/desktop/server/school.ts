@@ -18,8 +18,12 @@ export interface Session {
   name: string;
   role: 'admin' | 'teacher' | null;
   pcId: string;
+  /** Where the request came from on the network. The PC can't choose this. */
+  address: string;
   seenAt: number;
 }
+
+export type Pc = Pick<Session, 'pcId' | 'address'>;
 
 /** A question as it was when the exam was made, so a later pack can't change a paper. */
 interface ExamQuestion extends PackQuestion {
@@ -146,12 +150,12 @@ export class School {
     );
   }
 
-  async staffSignIn(username: string, password: string, pcId: string): Promise<{ token: string; name: string; role: string }> {
+  async staffSignIn(username: string, password: string, pc: Pc): Promise<{ token: string; name: string; role: string }> {
     const row = this.db.prepare('SELECT id, name, role, secret FROM staff WHERE username = ?').get(String(username).trim()) as
       | { id: string; name: string; role: 'admin' | 'teacher'; secret: string }
       | undefined;
     await this.check(`staff:${String(username).trim().toLowerCase()}`, String(password), row?.secret, 'Wrong username or password.');
-    const token = this.newSession({ kind: 'staff', id: row!.id, name: row!.name, role: row!.role, pcId });
+    const token = this.newSession({ kind: 'staff', id: row!.id, name: row!.name, role: row!.role, ...pc });
     return { token, name: row!.name, role: row!.role };
   }
 
@@ -196,13 +200,13 @@ export class School {
     return pin;
   }
 
-  async studentSignIn(admissionNo: string, pin: string, pcId: string): Promise<{ token: string; name: string }> {
+  async studentSignIn(admissionNo: string, pin: string, pc: Pc): Promise<{ token: string; name: string }> {
     const row = this.db.prepare('SELECT id, name, secret FROM students WHERE admissionNo = ?').get(String(admissionNo).trim()) as
       | { id: string; name: string; secret: string }
       | undefined;
     await this.check(`student:${String(admissionNo).trim().toLowerCase()}`, String(pin).trim(), row?.secret, 'Wrong admission number or PIN.');
-    this.allowPc(pcId);
-    return { token: this.newSession({ kind: 'student', id: row!.id, name: row!.name, role: null, pcId }), name: row!.name };
+    this.allowPc(pc);
+    return { token: this.newSession({ kind: 'student', id: row!.id, name: row!.name, role: null, ...pc }), name: row!.name };
   }
 
   private async check(who: string, typed: string, stored: string | undefined, message: string): Promise<void> {
@@ -236,16 +240,16 @@ export class School {
     this.sessions.delete(hash(token));
   }
 
-  connectedPcs(): Set<string> {
+  private connected(by: 'pcId' | 'address'): Set<string> {
     const since = this.now() - CONNECTED_MS;
-    return new Set([...this.sessions.values()].filter((s) => s.kind === 'student' && s.seenAt > since).map((s) => s.pcId));
+    return new Set([...this.sessions.values()].filter((s) => s.kind === 'student' && s.seenAt > since).map((s) => s[by]));
   }
 
-  private allowPc(pcId: string): void {
-    const connected = this.connectedPcs();
+  private allowPc(pc: Pc): void {
+    const connected = this.connected('address');
     const limit = this.options.computers();
-    if (connected.has(pcId) || connected.size < limit) return;
-    if ([...this.exams.values()].some((e) => rooms.pcAllowed(pcId, connected, limit, e.room))) return;
+    if (rooms.pcAllowed(pc, connected, limit, null)) return;
+    if ([...this.exams.values()].some((e) => rooms.pcAllowed(pc, connected, limit, e.room))) return;
     throw fail('too-many-pcs', `Your school's licence covers ${limit} computers, and they are all in use.`);
   }
 
@@ -426,7 +430,7 @@ export class School {
     const people = new Map((this.db.prepare('SELECT s.id, s.name, s.admissionNo FROM students s JOIN examClasses e ON e.classId = s.classId WHERE e.examId = ?').all(examId) as
       { id: string; name: string; admissionNo: string }[]).map((s) => [s.id, s]));
     const counts = new Map((this.db.prepare('SELECT studentId, count(optionId) AS n FROM answers WHERE examId = ? GROUP BY studentId').all(examId) as { studentId: string; n: number }[]).map((r) => [r.studentId, r.n]));
-    const connected = this.connectedPcs();
+    const connected = this.connected('pcId');
     return {
       ...this.summary(exam),
       students: exam.room.expected.map((id) => {

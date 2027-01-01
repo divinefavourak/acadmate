@@ -150,14 +150,28 @@ test('a student carries on at another PC only when the admin moves them', async 
   assert.equal((await s.call('POST', `${url}/submit`, { token: old })).data.code, 'not-writing');
 });
 
-test('the computer limit counts PCs connected now', async (t) => {
-  const s = await school(t, { computers: 2 });
-  await s.signIn(0);
-  await s.signIn(1);
-  const third = () => s.call('POST', '/api/student/sign-in', { pc: 'pc-2', body: { admissionNo: s.people[2].admissionNo, pin: s.people[2].pin } });
-  assert.equal((await third()).data.code, 'too-many-pcs');
+test('the computer limit counts PCs connected now, by address', async (t) => {
+  const s = await school(t, { computers: 2, students: 4 });
+  const from = (i: number, address: string, pcId = `pc-${i}`) => s.school.studentSignIn(s.people[i].admissionNo, s.people[i].pin, { pcId, address });
+  await from(0, '10.0.0.1');
+  await from(1, '10.0.0.1', 'made-up');
+  await from(1, '10.0.0.2');
+  await assert.rejects(from(2, '10.0.0.3'), { code: 'too-many-pcs' });
+  await assert.rejects(from(2, '10.0.0.3', 'pc-0'), { code: 'too-many-pcs' }, 'copying an id does not help');
   s.time.now += MIN;
-  assert.equal((await third()).status, 200);
+  await from(2, '10.0.0.3');
+});
+
+test('a silly amount of extra time is refused', async (t) => {
+  const s = await school(t);
+  const exam = await s.makeExam();
+  s.school.openSignIn(exam);
+  await s.call('POST', `/api/student/exams/${exam}/join`, { token: await s.signIn(0) });
+  s.school.start(exam);
+  const add = (minutes: unknown) => s.call('POST', `/api/exams/${exam}/add-time`, { token: s.admin, body: { minutes } });
+  for (const bad of [1e308, -1, '5', null]) assert.equal((await add(bad)).data.code, 'bad-length');
+  await add(10);
+  assert.equal(s.school.live(exam).students[0].timeLeft, 70 * MIN);
 });
 
 test('an ended licence stops new exams but not results', async (t) => {
