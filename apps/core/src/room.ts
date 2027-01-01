@@ -179,12 +179,13 @@ export const missing = (room: Room): string[] => room.expected.filter((id) => !s
 /**
  * The licence counts PCs connected right now, because some labs wipe PCs at every
  * restart. It counts network addresses, which the main PC sees for itself, because
- * a PC could send any id it likes. A PC already in a running exam is never turned away.
+ * a PC could send any id it likes. A student in the middle of an exam is never turned
+ * away, even at another PC. Check their PIN before calling this.
  */
-export function pcAllowed(pc: { pcId: string; address: string }, connected: ReadonlySet<string>, computers: number, room: Room | null): boolean {
-  if (connected.has(pc.address) || connected.size < computers) return true;
+export function seatAllowed(who: { studentId: string; address: string }, connected: ReadonlySet<string>, computers: number, room: Room | null): boolean {
+  if (connected.has(who.address) || connected.size < computers) return true;
   const busy = room?.phase === 'running' || room?.phase === 'paused';
-  return busy && Object.values(room.seats).some((s) => s.pcId === pc.pcId && s.submittedAt === null);
+  return busy && seatOf(room, who.studentId)?.submittedAt === null;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
