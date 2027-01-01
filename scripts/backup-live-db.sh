@@ -61,4 +61,4 @@ if [ "${1:-}" = --with-settings ]; then
 fi
 
 # Names carry the date, so sorting them sorts by age.
-printf '%s\n' "$DIR"/acadmate-*.dump | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do rm -f "$old"; done
+printf '%s\n' "$DIR"/acadmate-*.dump | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do rm -f "$old" "${old%.dump}.env"; done
