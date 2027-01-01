@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Loader from "@/app/components/Loader";
 import { apiClient, ApiError } from "@/lib/api/client";
+import { premiumDate } from "@/lib/premiumDate";
 
 interface Token {
   id: string;
@@ -11,7 +12,7 @@ interface Token {
   createdAt: string;
   usedAt: string | null;
   revokedAt: string | null;
-  usedBy: { id: string; name: string | null; email: string } | null;
+  usedBy: { id: string; name: string | null; email: string; plan?: "FREE" | "PREMIUM"; premiumUntil?: string | null } | null;
   generatedBy: { id: string; name: string | null } | null;
 }
 
@@ -32,6 +33,8 @@ export default function TokensPage() {
   const [grantEmail, setGrantEmail] = useState("");
   const [grantNote, setGrantNote] = useState("");
   const [granting, setGranting] = useState(false);
+  // Set when the student still has Premium, so adding another year is a second, deliberate click.
+  const [renewOffer, setRenewOffer] = useState<{ email: string; text: string } | null>(null);
   const [grantResult, setGrantResult] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   // Each refresh gets a number and only the latest one is applied. Every
@@ -74,19 +77,19 @@ export default function TokensPage() {
     loadTokens().finally(() => setLoading(false));
   }, []);
 
-  async function handleGrant(e: React.FormEvent) {
-    e.preventDefault();
-    if (!grantEmail.trim() || granting) return;
+  async function grant(email: string, renew: boolean) {
+    if (!email || granting) return;
     setGranting(true);
     setGrantResult(null);
+    setRenewOffer(null);
     try {
-      const data = await apiClient<{ user: { email: string; name: string | null }; token: Token }>("/api/admin/tokens/grant", {
+      const data = await apiClient<{ user: { email: string; name: string | null }; premiumUntil: string; token: Token }>("/api/admin/tokens/grant", {
         method: "POST",
-        body: JSON.stringify({ email: grantEmail.trim(), note: grantNote.trim() || undefined }),
+        body: JSON.stringify({ email, note: grantNote.trim() || undefined, renew: renew || undefined }),
       });
       setGrantResult({
         tone: "ok",
-        text: `${data.user.name ? `${data.user.name} (${data.user.email})` : data.user.email} now has Premium. It shows in the list below, where Revoke undoes it.`,
+        text: `${data.user.name ? `${data.user.name} (${data.user.email})` : data.user.email} has Premium until ${premiumDate(data.premiumUntil)}. It shows in the list below, where Revoke undoes it.`,
       });
       setGrantEmail("");
       setGrantNote("");
@@ -95,7 +98,11 @@ export default function TokensPage() {
       setTokens((prev) => [data.token, ...prev.filter((t) => t.id !== data.token.id)]);
       await loadTokens(data.token);
     } catch (err) {
-      setGrantResult({ tone: "error", text: err instanceof ApiError ? err.message : "Couldn’t grant Premium. Try again." });
+      if (err instanceof ApiError && err.body.error === "ALREADY_PREMIUM") {
+        setRenewOffer({ email, text: err.message });
+      } else {
+        setGrantResult({ tone: "error", text: err instanceof ApiError ? err.message : "Couldn’t grant Premium. Try again." });
+      }
     } finally {
       setGranting(false);
     }
@@ -181,20 +188,26 @@ export default function TokensPage() {
 
       {/* Grant by email: the usual route after a bank transfer */}
       <form
-        onSubmit={handleGrant}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void grant(grantEmail.trim(), false);
+        }}
         className="bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 space-y-4"
       >
         <h2 className="font-semibold text-lg">Grant Premium by email</h2>
         <p className="text-sm text-slate-500 dark:text-slate-400">
           After you&apos;ve checked a student&apos;s receipt on WhatsApp, enter the email in their message. Their
-          account becomes Premium straight away. No code to send.
+          account gets a year of Premium straight away. No code to send.
         </p>
         <div className="flex gap-3 flex-wrap">
           <input
             type="email"
             required
             value={grantEmail}
-            onChange={(e) => setGrantEmail(e.target.value)}
+            onChange={(e) => {
+              setGrantEmail(e.target.value);
+              setRenewOffer(null);
+            }}
             placeholder="student@example.com"
             aria-label="Student email"
             className="flex-1 min-w-64 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-brand-500"
@@ -215,6 +228,19 @@ export default function TokensPage() {
             {granting ? "Granting…" : "Grant Premium"}
           </button>
         </div>
+        {renewOffer && (
+          <div role="status" className="flex flex-wrap items-center gap-3 text-sm">
+            <span>{renewOffer.text} Have they paid for another year?</span>
+            <button
+              type="button"
+              disabled={granting}
+              onClick={() => void grant(renewOffer.email, true)}
+              className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold hover:border-brand-500 disabled:opacity-50 transition-colors"
+            >
+              Add another year
+            </button>
+          </div>
+        )}
         {grantResult && (
           <p
             role={grantResult.tone === "error" ? "alert" : "status"}
@@ -229,7 +255,7 @@ export default function TokensPage() {
       <div className="bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 space-y-4">
         <h2 className="font-semibold text-lg">Generate New Token</h2>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Each token can only be redeemed once. Share the code with the student after payment.
+          Each token gives one year of Premium and can only be redeemed once. Share the code with the student after payment.
         </p>
         <div className="flex gap-3 flex-wrap">
           <input
@@ -305,7 +331,11 @@ export default function TokensPage() {
                         Redeemed
                       </span>
                       {t.usedBy && (
-                        <p className="text-xs text-slate-500 mt-0.5">{t.usedBy.email}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {t.usedBy.email}
+                          {t.usedBy.premiumUntil &&
+                            ` · ${t.usedBy.plan === "PREMIUM" ? "until" : "ended"} ${premiumDate(t.usedBy.premiumUntil)}`}
+                        </p>
                       )}
                     </div>
                   ) : (
@@ -321,7 +351,7 @@ export default function TokensPage() {
                       onClick={() => handleReactivate(t.id)}
                       disabled={busyId === t.id}
                       className="px-2.5 py-1 rounded-lg text-xs font-semibold text-emerald-600 border border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-800 dark:hover:bg-emerald-950/40 disabled:opacity-50 transition-colors"
-                      title="Reactivate — restores Premium access"
+                      title="Reactivate: gives back the time that was left"
                     >
                       {busyId === t.id ? "…" : "Reactivate"}
                     </button>
@@ -330,7 +360,7 @@ export default function TokensPage() {
                       onClick={() => handleRevoke(t.id)}
                       disabled={busyId === t.id}
                       className="px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 border border-red-300 hover:bg-red-50 dark:text-red-400 dark:border-red-800 dark:hover:bg-red-950/40 disabled:opacity-50 transition-colors"
-                      title="Revoke — removes Premium access immediately"
+                      title="Revoke: takes back the time left on this token"
                     >
                       {busyId === t.id ? "…" : "Revoke"}
                     </button>

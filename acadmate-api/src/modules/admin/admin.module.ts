@@ -24,6 +24,7 @@ import { AdminPaymentController } from './settings/admin-payment.controller';
 import { AdminUtmeDateController } from './settings/admin-utme-date.controller';
 import { AdminPushController } from './settings/admin-push.controller';
 import { PushModule } from '../push/push.module';
+import { PremiumModule } from '../premium/premium.module';
 import { AdminNotesController } from './notes/admin-notes.controller';
 import { AdminNotesService } from './notes/admin-notes.service';
 import { BlogModule } from '../blog/blog.module';
@@ -33,7 +34,7 @@ import { AuthModule } from '../auth/auth.module';
 import { EngagementModule } from '../engagement/engagement.module';
 
 @Module({
-  imports: [BlogModule, SettingsModule, UploadModule, AuthModule, EngagementModule, PushModule],
+  imports: [BlogModule, SettingsModule, UploadModule, AuthModule, EngagementModule, PushModule, PremiumModule],
   controllers: [
     AdminQuestionsController,
     AdminImportsController,

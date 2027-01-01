@@ -22,6 +22,12 @@ model User {
   passwordHash  String?
   role          Role      @default(STUDENT)
   plan          Plan      @default(FREE)
+  // When Premium ends. Kept after it has ended, so we can say when that was.
+  // Null with plan PREMIUM means no end date (from before yearly pricing).
+  premiumUntil  DateTime?
+  // Last Premium email sent, in days before the end (30, 7, 0). 366 means the
+  // "Premium is now yearly" email is due and 365 that it was sent. Null: none yet.
+  premiumNotice Int?
   onboardedAt   DateTime?
   // Engagement email (welcome on sign-up, occasional practice reminders).
   welcomedAt     DateTime? // welcome email sent; stops a second one
@@ -46,7 +52,7 @@ model User {
   questionFlags   QuestionFlag[]
   triggeredNotifications AdminNotification[] @relation("NotificationTriggeredBy")
   generatedTokens AccessToken[] @relation("GeneratedTokens")
-  redeemedToken   AccessToken?  @relation("RedeemedToken")
+  redeemedTokens  AccessToken[] @relation("RedeemedToken")
   authoredBlogPosts BlogPost[]    @relation("AuthoredBlogPosts")
   topicNoteReads    TopicNoteRead[]
   forumThreads      ForumThread[] @relation("AuthoredThreads")
@@ -66,6 +72,7 @@ model User {
   @@index([email])
   @@index([phone])
   @@index([referredById])
+  @@index([premiumUntil])
   @@map("users")
 }
 
@@ -88,8 +95,11 @@ model AccessToken {
   code          String    @unique
   note          String?
   generatedById String
-  usedById      String?   @unique
+  usedById      String?
   usedAt        DateTime?
+  // The stretch of Premium this code paid for. Revoking takes back what's left of it.
+  premiumFrom   DateTime?
+  premiumTo     DateTime?
   revokedAt     DateTime?
   createdAt     DateTime  @default(now())
 
@@ -97,6 +107,7 @@ model AccessToken {
   usedBy      User? @relation("RedeemedToken", fields: [usedById], references: [id], onDelete: SetNull)
 
   @@index([generatedById])
+  @@index([usedById])
   @@map("access_tokens")
 }
 

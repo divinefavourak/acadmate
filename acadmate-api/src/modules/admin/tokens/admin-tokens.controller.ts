@@ -3,7 +3,7 @@ import {
   UseGuards, HttpCode, HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { IsOptional, IsString, IsInt, IsEmail, MaxLength, Min, Max } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, IsInt, IsEmail, MaxLength, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
@@ -18,6 +18,8 @@ class GenerateTokenDto {
 class GrantPremiumDto {
   @IsEmail() email!: string;
   @IsOptional() @IsString() @MaxLength(200) note?: string;
+  /** Add a year for someone who still has Premium. */
+  @IsOptional() @IsBoolean() renew?: boolean;
 }
 
 class ListTokensQuery {
@@ -42,7 +44,7 @@ export class AdminTokensController {
   @Post('grant')
   @HttpCode(HttpStatus.OK)
   grantByEmail(@CurrentUser() admin: JwtUser, @Body() dto: GrantPremiumDto) {
-    return this.adminTokensService.grantByEmail(admin.id, dto.email, dto.note);
+    return this.adminTokensService.grantByEmail(admin.id, dto.email, dto.note, dto.renew);
   }
 
   @Get()

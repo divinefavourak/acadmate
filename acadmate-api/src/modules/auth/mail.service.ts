@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { google } from 'googleapis';
-import { welcomeEmail, reminderEmail, type BlogTeaser, type ReminderVariant } from './email-templates';
+import { welcomeEmail, reminderEmail, premiumEmail, type BlogTeaser, type PremiumNotice, type ReminderVariant } from './email-templates';
 import { bannerText, blockBanner } from './deploy-art';
 
 type BlogPostForEmail = {
@@ -259,6 +259,13 @@ export class MailService implements OnModuleInit {
       'List-Unsubscribe': `<${unsubscribeLink}>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     });
+  }
+
+  /** About a student's own Premium (yearly change, ending soon, ended), so it goes even to people who left the study letters. */
+  async sendPremiumNotice(to: string, name: string | null, notice: PremiumNotice, endDate: string, priceNaira: number | null) {
+    if (!this.ready) throw new Error('Gmail API is not configured');
+    const { subject, html } = premiumEmail(notice, name, endDate, priceNaira);
+    await this.sendMail(to, subject, html);
   }
 
   /**

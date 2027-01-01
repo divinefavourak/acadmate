@@ -98,7 +98,7 @@ export default function PaymentCard() {
         <h2 className="text-2xl font-bold tracking-tight mb-2">Premium payment</h2>
         <p className="text-slate-500 dark:text-slate-400">
           Students pay by bank transfer, then tap “I’ve paid” to send their receipt to your WhatsApp. When you’ve
-          checked it, grant Premium from Access Tokens. Until the price, bank and account number are filled in, the
+          checked it, grant a year of Premium from Access Tokens. Until the price, bank and account number are filled in, the
           upgrade page just says to ask on WhatsApp.
         </p>
       </div>
@@ -110,7 +110,7 @@ export default function PaymentCard() {
           {/* Locked while saving, so the reply can't overwrite edits made in the meantime */}
           <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2 disabled:opacity-70">
             <label className="block">
-              <span className="block text-sm font-medium mb-1">Price (₦)</span>
+              <span className="block text-sm font-medium mb-1">Price for one year (₦)</span>
               <input inputMode="numeric" value={form.priceNaira} onChange={(e) => set("priceNaira", e.target.value)} placeholder="e.g. 3000" className={input} aria-invalid={!priceValid} />
               {!priceValid && <span className="mt-1 block text-xs text-red-600 dark:text-red-400">Whole naira, more than 0.</span>}
             </label>

@@ -113,6 +113,62 @@ export function welcomeEmail(name: string | null): { subject: string; html: stri
   };
 }
 
+// ─── Premium: yearly change and renewals ─────────────────────────────────────
+
+/** 365: Premium is now yearly. 30 and 7: days left. 0: it has ended. */
+export type PremiumNotice = 365 | 30 | 7 | 0;
+
+export function premiumEmail(
+  notice: PremiumNotice,
+  name: string | null,
+  endDate: string,
+  priceNaira: number | null,
+): { subject: string; html: string } {
+  const price = priceNaira ? `₦${priceNaira.toLocaleString('en-NG')} for a year` : 'one payment for a year';
+  const renew = `<p style="margin:0 0 24px">${button(frontendUrl('/dashboard/upgrade'), 'Renew Premium')}</p>`;
+  const help = p(`Questions? ${link(WHATSAPP_URL, 'Message us on WhatsApp')}.`);
+  const footer = 'You’re getting this because of your Premium plan on Acadmate.';
+  const hi = p(`Hi ${firstName(name)},`);
+
+  if (notice === 365) {
+    return {
+      subject: 'Premium is now yearly, and your next year is free',
+      html: layout(
+        `${h1('Premium is now yearly')}${hi}
+        ${p('When you got Premium, it was one payment with no end date. We’re changing that: Premium now lasts a year at a time.')}
+        ${p(`Because you already paid, your next year is free. You have Premium until <strong>${endDate}</strong>, and there’s nothing you need to do now.`)}
+        ${p('After that date you can pay for another year or carry on with a Free account. We never charge you automatically, and your scores and history stay either way. We’ll email you before it ends.')}
+        ${p('Thank you for supporting Acadmate early.')}${help}`,
+        footer,
+        `You have Premium until ${endDate}. Nothing to pay now.`,
+      ),
+    };
+  }
+  if (notice === 0) {
+    return {
+      subject: 'Your Premium has ended',
+      html: layout(
+        `${h1('Your Premium has ended')}${hi}
+        ${p(`Your year of Premium ended on <strong>${endDate}</strong>. Your account is now Free, and your scores and history are still there.`)}
+        ${p(`To get full mocks and every question back, renew for ${price}.`)}${renew}${help}`,
+        footer,
+        'Your scores and history are still there.',
+      ),
+    };
+  }
+  return {
+    subject: `Your Premium ends on ${endDate}`,
+    html: layout(
+      `${h1(`Your Premium ends on ${endDate}`)}${hi}
+      ${p(`To keep full mocks and every question, renew for ${price}. If you renew early, the new year is added after your current one, so you don’t lose any days.`)}
+      ${renew}
+      ${p('If you don’t renew, your account becomes Free on that day. We never charge you automatically, and your scores and history stay.')}${help}`,
+      footer,
+      'Renew early and you don’t lose any days.',
+    ),
+  };
+}
+
 // ─── Fortnightly letters ─────────────────────────────────────────────────────
 //
 // Each inactive student gets at most one letter a fortnight (see
@@ -349,7 +405,7 @@ const LETTERS: Record<ReminderVariant, Letter> = {
       ])}
       ${p('Short practice sessions build knowledge. Full mocks build exam control. You need both before the day.')}
       ${callout('Premium on Acadmate', `
-        ${p('Premium gives you full four-subject mocks timed like the UTME, plus practice sessions of any length in any subject. It’s one payment, not a subscription.')}
+        ${p('Premium gives you full four-subject mocks timed like the UTME, plus practice sessions of any length in any subject. One payment covers a full year, and nothing renews by itself.')}
         <p style="margin:0">Message us on WhatsApp and we’ll tell you the price and how to pay.</p>`)}
       <p style="margin:0 0 16px">${button(WHATSAPP_URL, 'Ask us about Premium')}</p>
       ${p(`<span style="color:#475569;font-size:14px">Not ready yet? ${link(frontendUrl('/exam/new'), 'Keep practising free')}. A timed session still trains your pace.</span>`)}

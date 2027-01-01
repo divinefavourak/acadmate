@@ -5,6 +5,7 @@ import { useUser } from "@/app/context/UserContext";
 import { apiClient, ApiError } from "@/lib/api/client";
 import Loader from "@/app/components/Loader";
 import { track } from "@/lib/track";
+import { premiumDate } from "@/lib/premiumDate";
 
 type Plan = "FREE" | "PREMIUM";
 
@@ -29,6 +30,8 @@ function whatsappLink(number: string, text: string) {
 
 export default function UpgradePage() {
   const [plan, setPlan] = useState<Plan | null>(null);
+  // Null while Premium means no end date. While Free, it is when Premium ended.
+  const [premiumUntil, setPremiumUntil] = useState<string | null>(null);
   const [email, setEmail] = useState<string>("");
   const [payment, setPayment] = useState<PaymentDetails | null>(null);
   const [freePerSubject, setFreePerSubject] = useState<number | null>(null);
@@ -42,7 +45,7 @@ export default function UpgradePage() {
 
   const load = useCallback(() => {
     return Promise.allSettled([
-      apiClient<{ plan: Plan }>("/api/users/me/plan"),
+      apiClient<{ plan: Plan; premiumUntil?: string | null }>("/api/users/me/plan"),
       apiClient<{ email?: string | null }>("/api/users/me"),
       apiClient<PaymentDetails>("/api/settings/payment"),
       apiClient<{ freePerSubject?: number | null }>("/api/users/me/quota"),
@@ -54,6 +57,7 @@ export default function UpgradePage() {
           return;
         }
         setPlan(p.value.plan);
+        setPremiumUntil(p.value.premiumUntil ?? null);
         // Counted only when we know it's a Free student looking.
         if (p.value.plan === "FREE") track("upgrade_view");
         if (me.status === "fulfilled") setEmail(me.value.email ?? "");
@@ -95,16 +99,36 @@ export default function UpgradePage() {
         <h1 className="text-3xl font-bold tracking-tight mb-2">Premium</h1>
         <p className="text-slate-500 dark:text-slate-400">
           {plan === "PREMIUM"
-            ? "Your account has Premium. Every question and every exam mode is open to you."
+            ? premiumUntil
+              ? `You have Premium until ${premiumDate(premiumUntil)}. Every question and every exam mode is open to you.`
+              : "Your account has Premium. Every question and every exam mode is open to you."
             : postUtmeOpen
-            ? "One payment unlocks every question, full timed mocks and Post-UTME papers."
-            : "One payment unlocks every question and full timed mocks."}
+            ? "One payment unlocks every question, full timed mocks and Post-UTME papers for a year."
+            : "One payment unlocks every question and full timed mocks for a year."}
         </p>
+        {plan === "FREE" && premiumUntil && (
+          <p className="mt-2 font-medium">Your Premium ended on {premiumDate(premiumUntil)}. Your scores and history are still here.</p>
+        )}
       </div>
 
       <PlanCompare plan={plan} freePerSubject={freePerSubject} postUtmeOpen={postUtmeOpen} />
 
-      {plan === "PREMIUM" ? (
+      {/* Premium with no end date has nothing to renew. */}
+      {(plan === "FREE" || premiumUntil) && (
+        <>
+          <PaySteps payment={payment} email={email} renewFrom={plan === "PREMIUM" ? premiumUntil : null} />
+          <RedeemCode
+            onRedeemed={(until) => {
+              setPlan("PREMIUM");
+              setPremiumUntil(until);
+              // The rest of the app reads the plan from the shared user.
+              refetchUser();
+            }}
+          />
+        </>
+      )}
+
+      {plan === "PREMIUM" && (
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Questions about your account? Message us on{" "}
           <a
@@ -117,17 +141,6 @@ export default function UpgradePage() {
           </a>
           .
         </p>
-      ) : (
-        <>
-          <PaySteps payment={payment} email={email} />
-          <RedeemCode
-            onRedeemed={() => {
-              setPlan("PREMIUM");
-              // The rest of the app reads the plan from the shared user.
-              refetchUser();
-            }}
-          />
-        </>
       )}
     </div>
   );
@@ -186,7 +199,22 @@ function PlanCompare({
 
 // ─── Pay by transfer, then tell us on WhatsApp ───────────────────────────────
 
-function PaySteps({ payment, email }: { payment: PaymentDetails | null; email: string }) {
+function PaySteps({
+  payment,
+  email,
+  renewFrom,
+}: {
+  payment: PaymentDetails | null;
+  email: string;
+  /** End of the year they already have, when this is a renewal. */
+  renewFrom: string | null;
+}) {
+  const title = renewFrom ? "Renew for another year" : "Get Premium";
+  const renewNote = renewFrom && (
+    <p className="text-sm text-slate-600 dark:text-slate-300">
+      Renew any time. The new year starts after {premiumDate(renewFrom)}, so you don’t lose any days.
+    </p>
+  );
   const whatsapp = payment?.whatsappNumber || FALLBACK_WHATSAPP;
   const price = payment?.priceNaira ?? null;
   const bankReady = Boolean(payment && price && payment.accountNumber && payment.bankName);
@@ -196,12 +224,13 @@ function PaySteps({ payment, email }: { payment: PaymentDetails | null; email: s
   if (!bankReady) {
     return (
       <section className="glass-panel rounded-2xl p-6 space-y-4">
-        <h2 className="text-xl font-bold">Get Premium</h2>
+        <h2 className="text-xl font-bold">{title}</h2>
+        {renewNote}
         <p className="text-sm text-slate-600 dark:text-slate-300">
           Message us on WhatsApp for the current price and how to pay.
         </p>
         <a
-          href={whatsappLink(whatsapp, `Hi Acadmate, I'd like to get Premium.${emailPart}`)}
+          href={whatsappLink(whatsapp, `Hi Acadmate, I'd like to ${renewFrom ? "renew" : "get"} Premium.${emailPart}`)}
           onClick={() => track("ask_click")}
           target="_blank"
           rel="noopener noreferrer"
@@ -213,17 +242,18 @@ function PaySteps({ payment, email }: { payment: PaymentDetails | null; email: s
     );
   }
 
-  const paidText = `Hi Acadmate, I've paid ${naira(price!)} for Premium.${emailPart} Receipt attached.`;
+  const paidText = `Hi Acadmate, I've paid ${naira(price!)} ${renewFrom ? "to renew" : "for a year of"} Premium.${emailPart} Receipt attached.`;
 
   return (
     <section className="glass-panel rounded-2xl p-6 space-y-6">
       <div className="flex items-baseline justify-between gap-4 flex-wrap">
-        <h2 className="text-xl font-bold">Get Premium</h2>
+        <h2 className="text-xl font-bold">{title}</h2>
         <p>
           <span className="font-display text-3xl font-extrabold text-brand-600 dark:text-brand-400">{naira(price!)}</span>
-          <span className="ml-2 text-sm text-slate-500 dark:text-slate-400">one payment, no subscription</span>
+          <span className="ml-2 text-sm text-slate-500 dark:text-slate-400">for one year, never charged automatically</span>
         </p>
       </div>
+      {renewNote}
 
       <ol className="space-y-6">
         <Step n={1} title="Transfer the money">
@@ -255,9 +285,9 @@ function PaySteps({ payment, email }: { payment: PaymentDetails | null; email: s
           )}
         </Step>
 
-        <Step n={3} title="We switch on Premium">
+        <Step n={3} title={renewFrom ? "We add your year" : "We switch on Premium"}>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Once we&apos;ve checked the payment, your account becomes Premium. Refresh this page to see it.
+            Once we&apos;ve checked the payment, {renewFrom ? "we add a year to your Premium" : "you have Premium for a year"}. Refresh this page to see it.
           </p>
         </Step>
       </ol>
@@ -313,7 +343,7 @@ function CopyRow({ label, value, display, mono }: { label: string; value: string
 
 // ─── Older route: an access code ────────────────────────────────────────────
 
-function RedeemCode({ onRedeemed }: { onRedeemed: () => void }) {
+function RedeemCode({ onRedeemed }: { onRedeemed: (until: string | null) => void }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -325,13 +355,13 @@ function RedeemCode({ onRedeemed }: { onRedeemed: () => void }) {
     setBusy(true);
     setError("");
     try {
-      const data = await apiClient<{ message: string }>("/api/users/me/redeem-token", {
+      const data = await apiClient<{ message: string; premiumUntil?: string | null }>("/api/users/me/redeem-token", {
         method: "POST",
         body: JSON.stringify({ code: code.trim() }),
       });
       setSuccess(data.message);
       setCode("");
-      onRedeemed();
+      onRedeemed(data.premiumUntil ?? null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn’t redeem the code. Please try again.");
     } finally {

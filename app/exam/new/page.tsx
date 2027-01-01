@@ -804,7 +804,7 @@ function UpgradePanel({
   const body =
     paywall.kind === "quota"
       ? `Premium unlocks every question in every subject, plus full timed mocks.${othersLeft ? " Your other subjects still have free questions." : ""}`
-      : "Premium is one payment. It unlocks full timed mocks, Post-UTME papers and every question in every subject.";
+      : "One payment covers a year of Premium. It unlocks full timed mocks, Post-UTME papers and every question in every subject.";
   return (
     <div role="status" className="rounded-2xl border border-brand-500/30 bg-brand-50/60 dark:bg-brand-900/20 p-5 space-y-4">
       <div>
