@@ -6,6 +6,7 @@ import { PacksService } from './packs.service';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const CLOUD = 'https://res.cloudinary.com/demo/image/upload/a.png';
+process.env.CLOUDINARY_CLOUD_NAME = 'demo';
 const upload = new UploadService();
 
 function respond(status: number, type = 'image/png') {
@@ -43,7 +44,7 @@ describe('pack pictures', () => {
 
   it('never fetches any other address', async () => {
     const fetch = respond(200);
-    for (const url of ['http://localhost:3001/x.png', 'http://169.254.169.254/', 'https://res.cloudinary.com.evil.test/a.png', 'https://evil.test/a.png']) {
+    for (const url of ['http://localhost:3001/x.png', 'http://169.254.169.254/', 'https://res.cloudinary.com.evil.test/a.png', 'https://evil.test/a.png', CLOUD.replace('demo', 'other-cloud')]) {
       expect(await loadPackImage(url, upload)).toBeNull();
     }
     expect(fetch).not.toHaveBeenCalled();
@@ -107,6 +108,16 @@ describe('building packs', () => {
       await service.buildAll();
     }
     expect(packs.map((p) => p.version)).toEqual([2, 3]);
+  });
+
+  it('looks again for a picture that was missing', async () => {
+    const { service, packs } = setup([question('1', { imageUrl: CLOUD })]);
+    respond(404);
+    await service.buildAll();
+    expect((await service.buildAll())?.unchanged).toBe(1); // still missing: no new version
+    respond(200);
+    await service.buildAll();
+    expect(packs[packs.length - 1]).toMatchObject({ version: 2, questionCount: 1, leftOut: 0 });
   });
 
   it('keeps the old pack when pictures cannot be downloaded right now', async () => {

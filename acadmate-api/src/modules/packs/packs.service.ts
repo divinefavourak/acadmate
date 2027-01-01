@@ -128,9 +128,11 @@ export class PacksService {
     const last = await this.prisma.questionPack.findFirst({
       where: { subjectId: subject.id },
       orderBy: { version: 'desc' },
-      select: { version: true, sourceHash: true },
+      select: { version: true, sourceHash: true, leftOut: true },
     });
-    if (last ? last.sourceHash === sourceHash : questions.length === 0) return false;
+    const same = last?.sourceHash === sourceHash;
+    // With pictures missing last time, look again: one may have been uploaded since.
+    if (last ? same && last.leftOut === 0 : questions.length === 0) return false;
 
     const pictures = await this.loadPictures([...new Set(pictureOf.values())]);
     const images: PackContents['images'] = {};
@@ -143,13 +145,15 @@ export class PacksService {
       images[name] = picture;
       return [{ ...q, image: name }];
     });
+    const leftOut = questions.length - ready.length;
+    if (same && leftOut === last?.leftOut) return false;
 
     const { key, data } = sealPack({ format: PACK_FORMAT, subject, topics, prose, questions: ready, images });
     const version = (last?.version ?? 0) + 1;
     await this.prisma.$transaction([
       this.prisma.questionPack.create({
         data: {
-          subjectId: subject.id, version, sourceHash, questionCount: ready.length, leftOut: questions.length - ready.length,
+          subjectId: subject.id, version, sourceHash, questionCount: ready.length, leftOut,
           size: data.length, sha256: sha256(data), key: new Uint8Array(key), data: new Uint8Array(data),
         },
         select: { id: true },
