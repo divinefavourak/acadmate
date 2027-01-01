@@ -7,4 +7,5 @@
 
 - `db.ts`: one SQLite file, using the SQLite built into Node.
 - `school.ts`: staff, classes, students, exams and results. Every rule is here, not in the routes.
+- `screens.ts`: serves the built screens from `apps/ui`.
 - `http.ts`: the routes. Student PCs ask for news every 2 seconds, which copes with bad networks better than a held-open connection.

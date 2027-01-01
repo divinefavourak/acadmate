@@ -1,7 +1,7 @@
 /** Everything the main PC does. The routes in http.ts only call this. */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
-  EngineError, drawMixed, drawMock, forStudent, latestTime, mark, openPack, orderFor, room as rooms,
+  EngineError, belongsTo, drawMixed, drawMock, forStudent, latestTime, mark, openPack, orderFor, room as rooms,
   type PackContents, type PackQuestion, type QuestionMeta, type Result,
 } from '../../core/src/index.ts';
 import { openDb, transact, type Db } from './db.ts';
@@ -118,8 +118,13 @@ export class School {
     this.packs.set(pack.subject.id, pack);
   }
 
+  /** With how many questions each exam has. */
   subjects() {
-    return [...this.packs.values()].map((p) => ({ ...p.subject, questions: p.questions.length }));
+    return [...this.packs.values()].map((p) => ({
+      ...p.subject,
+      questions: p.questions.length,
+      counts: Object.fromEntries((['JAMB', 'WAEC', 'NECO'] as const).map((exam) => [exam, p.questions.filter((q) => belongsTo(exam, q)).length])),
+    }));
   }
 
   // ─── Staff ─────────────────────────────────────────────────────────────────
@@ -150,6 +155,10 @@ export class School {
     );
   }
 
+  staffList() {
+    return this.db.prepare('SELECT id, name, username, role FROM staff ORDER BY role, name').all();
+  }
+
   async staffSignIn(username: string, password: string, pc: Pc): Promise<{ token: string; name: string; role: string }> {
     const row = this.db.prepare('SELECT id, name, role, secret FROM staff WHERE username = ?').get(String(username).trim()) as
       | { id: string; name: string; role: 'admin' | 'teacher'; secret: string }
@@ -173,6 +182,10 @@ export class School {
     return this.db
       .prepare('SELECT c.id, c.name, count(s.id) AS students FROM classes c LEFT JOIN students s ON s.classId = c.id GROUP BY c.id ORDER BY c.name')
       .all();
+  }
+
+  studentsIn(classId: string) {
+    return this.db.prepare('SELECT id, admissionNo, name FROM students WHERE classId = ? ORDER BY name').all(classId);
   }
 
   /** All or none. The PINs are returned once, for printing; only a hash is kept. */
@@ -434,8 +447,11 @@ export class School {
       { id: string; name: string; admissionNo: string }[]).map((s) => [s.id, s]));
     const counts = new Map((this.db.prepare('SELECT studentId, count(optionId) AS n FROM answers WHERE examId = ? GROUP BY studentId').all(examId) as { studentId: string; n: number }[]).map((r) => [r.studentId, r.n]));
     const connected = this.connected('pcId');
+    const { phase, endsAt, pausedAt } = exam.room;
     return {
       ...this.summary(exam),
+      /** For the room as a whole, before anyone's own extra time. */
+      timeLeft: endsAt === null || phase === 'ended' ? null : Math.max(0, endsAt - (pausedAt ?? now)),
       students: exam.room.expected.map((id) => {
         const seat = exam.room.seats[id];
         const person = people.get(id);
@@ -453,7 +469,7 @@ export class School {
   }
 
   private summary(e: Exam) {
-    return { id: e.id, title: e.title, phase: e.room.phase, questions: e.questions.length, minutes: e.room.durationMs / 60_000, released: e.released };
+    return { id: e.id, title: e.title, phase: e.room.phase, questions: e.questions.length, minutes: e.room.durationMs / 60_000, released: e.released, showResults: e.showResults };
   }
 
   results(examId: string) {

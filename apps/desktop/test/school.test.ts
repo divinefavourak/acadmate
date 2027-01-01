@@ -264,3 +264,34 @@ test('data from a newer app is left alone', async (t) => {
   db.close();
   await assert.rejects(School.open(s.options), /newer version/);
 });
+
+test('serves the screens, and nothing outside their folder', async (t) => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { request } = await import('node:http');
+  const { join } = await import('node:path');
+  const { serve } = await import('../server/http.ts');
+  const s = await school(t);
+  const dir = mkdtempSync(join(tmpdir(), 'acadmate-ui-'));
+  mkdirSync(join(dir, 'ui', 'assets'), { recursive: true });
+  writeFileSync(join(dir, 'ui', 'index.html'), '<p>screens</p>');
+  writeFileSync(join(dir, 'ui', 'assets', 'a.js'), '1');
+  writeFileSync(join(dir, 'secret.js'), 'secret');
+  const server = serve(s.school, join(dir, 'ui'));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.close(); server.closeAllConnections(); rmSync(dir, { recursive: true }); });
+  const { port } = server.address() as { port: number };
+  // A raw request, because fetch tidies up a path with dots before sending it.
+  const get = (path: string) => new Promise<{ status: number; body: string; policy: unknown }>((done, fail) => {
+    request({ port, path, host: '127.0.0.1' }, (res) => {
+      let body = '';
+      res.on('data', (d) => (body += d)).on('end', () => done({ status: res.statusCode!, body, policy: res.headers['content-security-policy'] }));
+    }).on('error', fail).end();
+  });
+  for (const path of ['/', '/staff', '/staff?x=1']) assert.equal((await get(path)).body, '<p>screens</p>');
+  assert.match(String((await get('/')).policy), /default-src 'none'/);
+  assert.equal((await get('/assets/a.js')).status, 200);
+  for (const path of ['/../secret.js', '/assets/../../secret.js', '/%2e%2e/secret.js', '/nothing']) assert.equal((await get(path)).status, 404);
+  assert.equal((await get('/api/hello')).status, 200);
+  assert.equal((await get('/api/staff')).status, 401);
+});
