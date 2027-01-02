@@ -64,7 +64,13 @@ test('numbers and letters inside the text are left alone', () => {
 });
 
 test('says which questions need a look', () => {
-  assert.deepEqual(readPaper('1. Explain osmosis.\n2. Pick one\nA. x\nC. z').problems, ['Question 1 has fewer than 2 options.', 'Question 2 has fewer than 2 options.']);
+  assert.deepEqual(readPaper('1. Explain osmosis.\n2. Pick one\nA. x\nC. z').problems, ['Question 1 has fewer than 2 options.', 'Question 2 has nothing for option B.']);
+  for (const options of ['A. w\nB. x\nD. z', 'A. w   B. x   D. z', 'a) w\nb) x\nd) z']) {
+    const { questions, problems } = readPaper(`1. Pick one\n${options}\nAnswer: D`);
+    assert.deepEqual([questions[0].options, questions[0].right, problems], [['w', 'x', '', 'z'], 3, ['Question 1 has nothing for option C.']], options);
+  }
+  // A long option that runs on to a line starting with initials, or "e.g.".
+  assert.deepEqual(readPaper('1. Who?\nA. Sons and Lovers by\nD. H. Lawrence\nB. fruit\ne.g. mango\nAnswer: A').questions[0].options, ['Sons and Lovers by D. H. Lawrence', 'fruit e.g. mango']);
   assert.deepEqual(readPaper('just some words'), { questions: [], problems: [] });
 });
 
