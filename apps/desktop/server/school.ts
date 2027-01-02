@@ -704,9 +704,18 @@ export class School {
     const order = seed ? orderFor(exam.questions.map((q) => ({ id: q.id, subjectId: q.subject.id })), seed) : exam.questions.map((q) => q.id);
     return {
       questions: order.map((id) => ({ ...forStudent(exam.byId.get(id)!, seed), subject: exam.byId.get(id)!.subject })),
-      images: exam.images,
       ...this.answersOf(examId, student.id),
     };
+  }
+
+  /** One at a time, as a whole room opens its papers together. */
+  pictureFor(student: Session, examId: string, questionId: string) {
+    const exam = this.exam(examId);
+    this.needWriting(student, exam);
+    const image = exam.byId.get(questionId)?.image;
+    const picture = image && Object.hasOwn(exam.images, image) ? exam.images[image] : null;
+    if (!picture) throw fail('no-picture', 'That question has no picture.');
+    return picture;
   }
 
   /**

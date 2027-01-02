@@ -4,6 +4,7 @@ import { previousWithPassage, splitPassage } from '@/lib/passage';
 import { api } from '../api';
 import { Brand, Dialog, Notice, clock, many, useAction, usePoll } from '../ui';
 import { answersKey, sendLate, useAnswers } from './answers';
+import { usePictures } from './pictures';
 import { Calculator } from './Calculator';
 import { Result, type Me } from './Student';
 
@@ -11,7 +12,7 @@ declare global { interface Window { acadmatePc?: { lock: (on: boolean) => void; 
 
 interface State { title: string; questions: number; minutes: number; phase: string; waiting: boolean; submitted: boolean; thisPc: boolean; handovers: number; late: 'waiting' | 'added' | 'left-out' | null; timeLeft: number | null }
 interface Question { id: string; text: string; image: string | null; subject: { id: string; name: string }; options: { id: string; label: string; text: string }[] }
-interface Paper { questions: Question[]; images: Record<string, { type: string; base64: string }>; answers: Record<string, string | null>; rev: number }
+interface Paper { questions: Question[]; answers: Record<string, string | null>; rev: number }
 
 export function ExamScreen({ id, me, onLost, onExit, onLeave }: { id: string; me: Me; onLost: () => void; onExit: () => void; onLeave: () => void }) {
   const path = `/student/exams/${id}`;
@@ -87,7 +88,7 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
   const texts = useMemo(() => paper.questions.map((x) => x.text), [paper]);
   const passage = useMemo(() => splitPassage(q.text), [q]);
   const same = passage && previousWithPassage(texts, at, passage.passage);
-  const image = q.image ? paper.images[q.image] : null;
+  const image = usePictures(paper.questions, q.id, path, me.token)[q.id];
   const go = (n: number) => setAt(Math.min(paper.questions.length - 1, Math.max(0, n)));
   const mark = () => setMarked((m) => { const next = new Set(m); if (!next.delete(q.id)) next.add(q.id); return next; });
   const ask = () => { setError(''); setAsking(true); };
@@ -147,6 +148,7 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
             )}
             <div className="text"><MathText text={passage ? passage.stem : q.text} /></div>
             {image && /^image\/(png|jpeg|webp|gif)$/.test(image.type) && <img src={`data:${image.type};base64,${image.base64}`} alt="Diagram for this question" />}
+            {q.image && !image && <p role="status">The picture is loading…</p>}
           </section>
           <fieldset className="options" disabled={closed}>
             <legend>Choose one answer</legend>
