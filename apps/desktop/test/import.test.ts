@@ -40,3 +40,13 @@ test('PINs made before they were quicker to check still work', async () => {
     assert.deepEqual([await checkSecret('123456', stored), await checkSecret('123457', stored)], [true, false]);
   }
 });
+
+test('students moved by an import during an exam keep their names in the live view', async (t) => {
+  const at = folder();
+  const s = await newSchool({ file: at.file, computers: () => 50 });
+  t.after(async () => { await s.stop(); at.remove(); });
+  const exam = await s.makeExam();
+  s.school.openSignIn(exam);
+  await s.school.importStudents(s.people.map((p, i) => ({ admissionNo: p.admissionNo, name: `Moved ${i}`, className: 'SS4' })), false);
+  assert.deepEqual(s.school.live(exam).students.map((x) => x.name).sort(), ['Moved 0', 'Moved 1', 'Moved 2']);
+});
