@@ -30,7 +30,9 @@ async function setUp(t: TestContext) {
     res.write(web.file.subarray(from, web.stopAt), () => { if (!web.hang) setTimeout(() => res.destroy(), 50); });
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  t.after(() => { server.closeAllConnections(); server.close(); at.remove(); });
+  /** Closed before the folder goes, as Windows won't delete an open file. */
+  const closing: (() => Promise<void>)[] = [];
+  t.after(async () => { for (const close of closing) await close(); server.closeAllConnections(); server.close(); at.remove(); });
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const sign = (version: string, data = INSTALLER) => {
     const installer = join(dir, `Acadmate-Setup-${version}.exe`);
@@ -45,7 +47,7 @@ async function setUp(t: TestContext) {
     await u.open();
     return u;
   };
-  return { dir, web, sign, home, open, options };
+  return { dir, web, sign, home, open, options, closing };
 }
 
 test('compares versions as numbers', () => {
@@ -172,7 +174,7 @@ test('admins use it from the School page, and student PCs get the installer', as
   mkdirSync(ui);
   writeFileSync(join(ui, 'index.html'), 'x');
   const app = await startSchool({ folder: home, ui, port: 0, licence: 5, updates: s.options() });
-  t.after(() => app.stop());
+  s.closing.push(app.stop);
   const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   const call = async (method: string, path: string, token = '', body?: object) => {
     const res = await fetch(`${base}/api${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined });
