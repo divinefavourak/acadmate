@@ -42,7 +42,20 @@ export function ExamScreen({ id, me, own = false, onLost, onExit, onLeave }: { i
   useEffect(() => { if (moved) { setPaper(null); void sendLate(id, me.admissionNo, me.token); } }, [moved, s?.at]);
 
   const over = own && !!s?.submitted;
-  useEffect(() => { if (over) void sendLast(answersKey(id, me.admissionNo), path).then(onLeave); }, [over]);
+  const [unsent, setUnsent] = useState(false);
+  // Opening the answers ends the chance to save these, so that waits until they are in.
+  const finish = () => { setUnsent(false); void sendLast(answersKey(id, me.admissionNo), path).then((done) => (done ? onLeave() : setUnsent(true))); };
+  useEffect(() => { if (over) finish(); }, [over]);
+
+  if (unsent) {
+    return (
+      <Centre>
+        <h1>Time is up</h1>
+        <Notice>Your last answers aren’t saved yet. Try again now. They can only be added for a minute after the time runs out.</Notice>
+        <div className="row"><button className="main" onClick={finish}>Try again</button></div>
+      </Centre>
+    );
+  }
 
   if (!s || over) return <Centre><h1>One moment…</h1>{state.error && <Notice>{state.error}</Notice>}</Centre>;
   if (s.submitted || s.phase === 'ended') {
