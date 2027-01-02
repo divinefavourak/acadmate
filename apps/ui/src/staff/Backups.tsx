@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, api, upload } from '../api';
 import { Dialog, Field, Form, Notice, many, useAction } from '../ui';
 import type { StaffMe } from './Staff';
@@ -14,7 +14,7 @@ export interface BackupsView {
 }
 
 /** The server takes these only from the main computer itself. */
-export const AT_MAIN_PC = ['localhost', '127.0.0.1'].includes(location.hostname);
+export const AT_MAIN_PC = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const when = (at: number) => new Date(at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 /** Shown above every page, because nobody opens the School page just to look. */
@@ -26,6 +26,7 @@ export function BackupWarning({ backups }: { backups: BackupsView }) {
 
 export function BackupsPanel({ me, backups, refresh, onRestored }: { me: StaffMe; backups: BackupsView; refresh: () => void; onRestored: (message: string) => void }) {
   const action = useAction();
+  const [restoring, setRestoring] = useState(false);
   const [open, setOpen] = useState<'folder' | 'restore' | null>(null);
   const { folder, last, lastOutside } = backups;
   const backUp = () => action.run(async () => {
@@ -55,10 +56,10 @@ export function BackupsPanel({ me, backups, refresh, onRestored }: { me: StaffMe
       <p><small>{AT_MAIN_PC ? 'Backups open only with your licence key, so keep a copy of it away from this computer.' : 'To choose the folder or restore a backup, use the main computer.'}</small></p>
       {open === 'folder' && <FolderDialog me={me} folder={folder} onClose={() => { setOpen(null); refresh(); }} />}
       {open === 'restore' && (
-        <Dialog title="Restore a backup" onClose={() => setOpen(null)}>
+        <Dialog title="Restore a backup" onClose={() => !restoring && setOpen(null)}>
           <Notice>This replaces all students, exams and results on this computer with the ones in the backup. Anything added since then goes.</Notice>
-          <RestoreForm token={me.token} onRestored={onRestored} />
-          <div className="row"><button onClick={() => setOpen(null)}>Cancel</button></div>
+          <RestoreForm token={me.token} onRestored={onRestored} onBusy={setRestoring} />
+          <div className="row"><button disabled={restoring} onClick={() => setOpen(null)}>Cancel</button></div>
         </Dialog>
       )}
     </section>
@@ -83,9 +84,10 @@ function FolderDialog({ me, folder, onClose }: { me: StaffMe; folder: string | n
 }
 
 /** Also on the first screen of a new computer, where there is nobody to sign in yet. */
-export function RestoreForm({ token, onRestored }: { token?: string; onRestored: (message: string) => void }) {
+export function RestoreForm({ token, onRestored, onBusy }: { token?: string; onRestored: (message: string) => void; onBusy?: (busy: boolean) => void }) {
   const action = useAction();
   const [file, setFile] = useState<File | null>(null);
+  useEffect(() => { onBusy?.(action.busy); }, [action.busy]);
   return (
     <Form
       button="Restore" busy={action.busy} error={action.error}
