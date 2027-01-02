@@ -123,6 +123,7 @@ function Editor({ question, me, action, onClose, onSave }: { question: Question 
   const [options, setOptions] = useState(question?.options ?? ['', '', '', '']);
   const [right, setRight] = useState<number | null>(question?.right ?? null);
   const [image, setImage] = useState<Picture | null | undefined>(undefined);
+  const [shrinking, setShrinking] = useState(false);
   const [problem, setProblem] = useState('');
   const last = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
   const kept = image === undefined && !!question?.pictured;
@@ -159,7 +160,7 @@ function Editor({ question, me, action, onClose, onSave }: { question: Question 
       <div className="row start">
         {options.length < LETTERS.length && <button type="button" onClick={() => setOptions([...options, ''])}>Add option {LETTERS[options.length]}</button>}
         {options.length > 2 && <button type="button" onClick={() => setOptions(options.slice(0, -1))}>Remove option {LETTERS[options.length - 1]}</button>}
-        <label className="button">{image || kept ? 'Change picture' : 'Add picture'}<input type="file" className="hide" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; try { setImage(await shrink(file)); setProblem(''); } catch { setProblem('That picture can’t be used. Choose a PNG or JPEG.'); } }} /></label>
+        <label className="button">{image || kept ? 'Change picture' : 'Add picture'}<input type="file" className="hide" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; setShrinking(true); try { setImage(await shrink(file)); setProblem(''); } catch { setProblem('That picture can’t be used. Choose a PNG or JPEG.'); } setShrinking(false); }} /></label>
         {(image || kept) && <button type="button" onClick={() => setImage(null)}>Remove picture</button>}
       </div>
       {(text.trim() || image || kept) && (
@@ -169,7 +170,7 @@ function Editor({ question, me, action, onClose, onSave }: { question: Question 
           {options.map((o, i) => o.trim() && <div key={i}><b>{LETTERS[i]}</b> <MathText text={o} /></div>)}</div>
       )}
       {(problem || action.error) && <Notice>{problem || action.error}</Notice>}
-      <div className="row"><button onClick={onClose}>Cancel</button>{!question && <button disabled={action.busy} onClick={() => save(true)}>Save and add another</button>}<button className="main" disabled={action.busy} onClick={() => save(false)}>Save</button></div>
+      <div className="row"><button onClick={onClose}>Cancel</button>{!question && <button disabled={action.busy || shrinking} onClick={() => save(true)}>Save and add another</button>}<button className="main" disabled={action.busy || shrinking} onClick={() => save(false)}>{shrinking ? 'Adding picture…' : 'Save'}</button></div>
     </Dialog>
   );
 }

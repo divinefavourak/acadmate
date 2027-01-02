@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { EngineError } from '../../core/src/index.ts';
 
 /** Each entry runs once, in order. Add to the end; never change one that has shipped. */
 const MIGRATIONS = [
@@ -71,7 +72,7 @@ export function openDb(file: string): Db {
   const { user_version: done } = db.prepare('PRAGMA user_version').get() as { user_version: number };
   if (done > MIGRATIONS.length) {
     db.close();
-    throw new Error('This data was made by a newer version of Acadmate. Update the app.');
+    throw new EngineError('newer', 'This data was made by a newer version of Acadmate. Update the app.');
   }
   for (let i = done; i < MIGRATIONS.length; i++) {
     transact(db, () => db.exec(`${MIGRATIONS[i]}; PRAGMA user_version = ${i + 1};`));
