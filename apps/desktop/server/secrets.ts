@@ -1,17 +1,26 @@
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 
 // Async, so a whole class signing in at once doesn't freeze the exam.
-const derive = (text: string, salt: Buffer) =>
-  new Promise<Buffer>((done, fail) => scrypt(text, salt, 32, (err, key) => (err ? fail(err) : done(key))));
+const derive = (text: string, salt: Buffer, cost: number) =>
+  new Promise<Buffer>((done, fail) => scrypt(text, salt, 32, { N: cost }, (err, key) => (err ? fail(err) : done(key))));
 
-export async function hashSecret(text: string): Promise<string> {
+const PASSWORD_COST = 16384;
+/**
+ * Anyone holding the database could try all million PINs at either cost, so what
+ * protects a PIN is the limit on wrong tries. This is 4 times quicker, which matters
+ * when a room signs in together or a whole school is imported.
+ */
+export const PIN_COST = 4096;
+
+/** `salt.key`, then the cost when it isn't the usual one. */
+export async function hashSecret(text: string, cost = PASSWORD_COST): Promise<string> {
   const salt = randomBytes(16);
-  return `${salt.toString('base64')}.${(await derive(text, salt)).toString('base64')}`;
+  return `${salt.toString('base64')}.${(await derive(text, salt, cost)).toString('base64')}${cost === PASSWORD_COST ? '' : `.${cost}`}`;
 }
 
 export async function checkSecret(text: string, stored: string): Promise<boolean> {
-  const [salt, key] = stored.split('.').map((part) => Buffer.from(part, 'base64'));
-  return timingSafeEqual(await derive(text, salt), key);
+  const [salt, key, cost] = stored.split('.');
+  return timingSafeEqual(await derive(text, Buffer.from(salt, 'base64'), Number(cost ?? PASSWORD_COST)), Buffer.from(key, 'base64'));
 }
 
 export const newPin = (): string => String(randomInt(1_000_000)).padStart(6, '0');

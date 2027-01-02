@@ -270,7 +270,8 @@ test('people being added during a restore are not put in the restored school', a
   await s.school.copyTo(spare);
   const staff = s.school.addStaff({ username: 'new', name: 'New', password: PASSWORD, role: 'teacher' });
   const student = s.school.addStudents(s.classId, [{ admissionNo: 'X1', name: 'X' }]);
-  const failed = Promise.all([assert.rejects(staff, /just restored/), assert.rejects(student, /just restored/)]);
+  const list = s.school.importStudents([{ admissionNo: 'X2', name: 'X', className: 'New class' }], false);
+  const failed = Promise.all([staff, student, list].map((adding) => assert.rejects(adding, /just restored/)));
   await s.school.replaceWith(spare, join(s.home, 'aside.db'));
   await failed;
 });
