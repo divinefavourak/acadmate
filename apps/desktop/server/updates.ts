@@ -29,6 +29,26 @@ export interface UpdatesOptions {
 /** What the rest of the app lends it. */
 export interface Around { examOn: () => boolean; backUp: () => Promise<void> }
 
+const NOTICE_MAX = 20_000;
+/** A notice is short. Whatever else answers, such as a WiFi sign-in page, isn't downloaded whole. */
+async function readStart(res: Response): Promise<string> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    const from = res.body?.getReader();
+    while (from && size <= NOTICE_MAX) {
+      const { done, value } = await from.read();
+      if (done) break;
+      parts.push(value);
+      size += value.length;
+    }
+    if (size > NOTICE_MAX) void from?.cancel().catch(() => {});
+  } catch {
+    throw offline();
+  }
+  return Buffer.concat(parts).subarray(0, NOTICE_MAX).toString('utf8');
+}
+
 export class Updates {
   private readonly options: UpdatesOptions;
   private readonly around: Around;
@@ -87,7 +107,7 @@ export class Updates {
       // Nothing has been released yet.
       if (res.status !== 404) {
         if (!res.ok) throw offline();
-        const text = (await res.text().catch(() => { throw offline(); })).slice(0, 20_000);
+        const text = await readStart(res);
         const release = await readRelease(text, this.options.publicKey);
         // WiFi with a sign-in page answers everything with that page.
         if (!usable(release)) throw new EngineError('bad-release', 'The answer about updates could not be trusted. Check that the internet works, then try again.');
@@ -137,9 +157,16 @@ export class Updates {
       }
       if (this.around.examOn()) throw new EngineError('exam-on', 'Finish the open exam first. Updating closes Acadmate.');
       await this.options.install(this.file(release));
-    } finally {
+      // Stays 'installing': the app is about to close.
+    } catch (err) {
       this.doing = 'nothing';
+      throw err;
     }
+  }
+
+  /** Windows may be waiting for someone's permission, and then the app closes. No exam may open in between. */
+  mustNotBeInstalling(): void {
+    if (this.doing === 'installing') throw new EngineError('updating', 'Acadmate is about to update. Answer the question from Windows on the main computer first. Choose No to hold the exam now.');
   }
 
   /** For student PCs, which have no internet. Null until it is downloaded. */

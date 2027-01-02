@@ -155,6 +155,35 @@ test('never downloads or installs during an exam', async (t) => {
   assert.deepEqual(s.home.installed, []);
 });
 
+test('no exam can open while Windows asks for permission, or once it has said yes', async (t) => {
+  const s = await setUp(t);
+  s.sign('2.0.0');
+  let answer!: (yes: boolean) => void;
+  const u = await s.open({ install: () => new Promise((done, no) => { answer = (yes) => (yes ? done() : no(new Error('no'))); }) });
+  await u.look();
+  u.startDownload();
+  await u.finished();
+  for (const yes of [false, true]) {
+    u.mustNotBeInstalling();
+    answer = undefined!;
+    const installing = u.install();
+    while (!answer) await new Promise((r) => setTimeout(r, 5));
+    assert.throws(() => u.mustNotBeInstalling(), { code: 'updating' });
+    answer(yes);
+    await (yes ? installing : assert.rejects(installing));
+  }
+  assert.throws(() => u.mustNotBeInstalling(), { code: 'updating' }, 'the app is closing');
+});
+
+test('reads only the start of a long answer', async (t) => {
+  const s = await setUp(t);
+  let sent = 0;
+  const body = () => new ReadableStream({ pull: (c) => { sent += 16_384; if (sent > 50_000_000) c.close(); else c.enqueue(new Uint8Array(16_384)); } });
+  const u = await s.open({ fetch: (async () => new Response(body())) as typeof fetch });
+  await assert.rejects(u.look(), /could not be trusted/);
+  assert.ok(sent < 100_000);
+});
+
 test('if Windows or the backup says no, nothing changes', async (t) => {
   const s = await setUp(t);
   s.sign('2.0.0');
@@ -194,4 +223,5 @@ test('admins use it from the School page, and student PCs get the installer', as
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), INSTALLER);
   assert.equal((await call('POST', '/updates/install', admin)).status, 200);
   assert.equal(s.home.installed.length, 1);
+  assert.equal((await call('POST', '/exams/any/open', admin)).data.code, 'updating');
 });
