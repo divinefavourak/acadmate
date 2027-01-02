@@ -12,7 +12,7 @@ node release.mjs sign --key "$work\key.txt" --installer "$work\$($new.Name)" --u
 
 # The real installer is already made, so changing dist is harmless.
 npm run build
-npx electron-builder --win --publish never -c.extraMetadata.version=0.0.1 "-c.directories.output=$work\old"
+npx electron-builder --win --publish never "-c.extraMetadata.version=0.0.1" "-c.directories.output=$work\old"
 @'
 const { createReadStream, existsSync, statSync } = require('fs');
 const { basename, join } = require('path');
