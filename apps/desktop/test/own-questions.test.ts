@@ -48,7 +48,9 @@ test('a teacher writes questions, and students sit them', async (t) => {
   await s.call('POST', `/api/student/exams/${made}/answers`, { token, pc: 'pc-0', body: { answers, rev: 1 } });
   s.school.end(made);
   const report = (await s.call('GET', `/api/exams/${made}/questions`, { token: s.teacher })).data;
-  assert.deepEqual(report.images[report.questions.find((q: any) => q.text.startsWith('The unit')).image], PNG, 'teachers see the picture too');
+  const pictures = (await s.call('GET', `/api/exams/${made}/pictures`, { token: s.teacher })).data;
+  assert.equal((await s.call('GET', `/api/exams/${made}/pictures`, { token })).status, 403);
+  assert.deepEqual(pictures[report.questions.find((q: any) => q.text.startsWith('The unit')).image], PNG, 'teachers see the picture too');
   const [mark] = s.school.results(made) as any[];
   assert.deepEqual([mark.detail.correct, mark.detail.subjects[0].name, mark.detail.subjects[0].total], [2, 'Physics', 3]);
 });

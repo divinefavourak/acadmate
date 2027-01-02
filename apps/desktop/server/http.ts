@@ -52,6 +52,7 @@ const ROUTES: Route[] = [
   ['GET', '/api/exams/:id/live', 'staff', ({ school, id }) => school.live(id)],
   ['GET', '/api/exams/:id/results', 'staff', ({ school, id }) => school.results(id)],
   ['GET', '/api/exams/:id/questions', 'staff', ({ school, id }) => school.questionReport(id)],
+  ['GET', '/api/exams/:id/pictures', 'staff', ({ school, id }) => school.examPictures(id)],
   ['GET', '/api/reports/class/:id', 'staff', ({ school, id }) => school.classReport(id)],
   ['GET', '/api/reports/student/:id', 'staff', ({ school, id }) => school.studentReport(id)],
 
