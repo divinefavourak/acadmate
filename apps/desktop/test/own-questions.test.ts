@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { folder, newSchool, PASSWORD } from './helpers.ts';
+
+const PNG = { type: 'image/png', base64: 'AAAA' };
+
+test('a teacher writes questions, and students sit them', async (t) => {
+  const at = folder();
+  const s = await newSchool({ file: at.file, computers: () => 50 });
+  t.after(async () => { await s.stop(); at.remove(); });
+  const post = (path: string, body: object = {}, token = s.teacher) => s.call('POST', path, { token, body });
+  const { id } = (await post('/api/sets', { title: 'Physics test', subject: 'Physics' })).data;
+  const list = [
+    { text: 'The unit of ____ is', options: ['joule', 'newton'], right: 1, image: PNG },
+    { text: 'Line one\n\nLine two', options: ['a', 'b', 'c'], right: null },
+    { text: 'Third', options: ['yes', 'no'], right: 0 },
+  ];
+  assert.equal((await post(`/api/sets/${id}/questions`, { questions: list })).status, 200);
+  const set = (await s.call('GET', `/api/sets/${id}`, { token: s.teacher })).data;
+  assert.deepEqual(set.questions.map((q: any) => [q.text, q.right, q.image?.type ?? null]), [['The unit of …… is', 1, 'image/png'], ['Line one\n\nLine two', null, null], ['Third', 0, null]]);
+
+  const plan = { kind: 'own', setIds: [id] };
+  const exam = (more: object = {}, token = s.teacher) => post('/api/exams', { title: 'Test', classIds: [s.classId], shuffle: false, showResults: 'at-once', plan: { ...plan, ...more } }, token);
+  assert.match((await exam()).data.message, /1 question with no right answer/);
+  const { id: q2, text, options } = set.questions[1];
+  assert.equal((await post(`/api/questions/${q2}`, { text, options, right: 2 })).status, 200);
+  assert.equal((await post(`/api/questions/${set.questions[0].id}`, { ...list[0], image: undefined })).status, 200);
+  const made = (await exam()).data.id;
+  assert.equal((await post(`/api/sets/${id}/remove`)).status, 200);
+
+  s.school.openSignIn(made);
+  const token = await s.signIn(0);
+  await s.call('POST', `/api/student/exams/${made}/join`, { token, pc: 'pc-0' });
+  s.school.start(made);
+  const paper = (await s.call('GET', `/api/student/exams/${made}/paper`, { token, pc: 'pc-0' })).data;
+  assert.deepEqual(paper.questions.map((q: any) => q.text), ['The unit of …… is', 'Line one\n\nLine two', 'Third'], 'in the order written, though the set is gone');
+  assert.deepEqual(paper.images[paper.questions[0].image], PNG);
+  assert.ok(!/isCorrect|"right"/.test(JSON.stringify(paper)), 'no answers are sent');
+  const answers = Object.fromEntries(paper.questions.map((q: any, i: number) => [q.id, q.options[[1, 2, 1][i]].id]));
+  await s.call('POST', `/api/student/exams/${made}/answers`, { token, pc: 'pc-0', body: { answers, rev: 1 } });
+  s.school.end(made);
+  const [mark] = s.school.results(made) as any[];
+  assert.deepEqual([mark.detail.correct, mark.detail.subjects[0].name, mark.detail.subjects[0].total], [2, 'Physics', 3]);
+});
+
+test('teachers see only their own questions, and bad ones are refused', async (t) => {
+  const at = folder();
+  const s = await newSchool({ file: at.file, computers: () => 50 });
+  t.after(async () => { await s.stop(); at.remove(); });
+  const post = (path: string, body: object = {}, token = s.teacher) => s.call('POST', path, { token, body });
+  const good = { text: 'Q', options: ['a', 'b'], right: 0 };
+  const { id } = (await post('/api/sets', { title: 'Mine', subject: 'Art' })).data;
+  await post(`/api/sets/${id}/questions`, { questions: Array(40).fill(good) });
+  await post('/api/staff', { username: 'two', name: 'Two', password: PASSWORD, role: 'teacher' }, s.admin);
+  const other = (await s.call('POST', '/api/staff/sign-in', { body: { username: 'two', password: PASSWORD } })).data.token;
+  const question = (await s.call('GET', `/api/sets/${id}`, { token: s.admin })).data.questions[0].id;
+  assert.deepEqual((await s.call('GET', '/api/sets', { token: other })).data, []);
+  assert.equal((await s.call('GET', '/api/sets', { token: s.admin })).data[0].owner, 'Teacher');
+  for (const [path, body] of [[`/api/sets/${id}/questions`, { questions: [good] }], [`/api/sets/${id}/remove`, {}], [`/api/questions/${question}`, good], [`/api/questions/${question}/remove`, {}]] as const) {
+    assert.equal((await post(path, body, other)).data.code, 'no-set', path);
+  }
+  const exam = (plan: object, token: string) => post('/api/exams', { title: 'T', classIds: [s.classId], shuffle: true, showResults: 'at-once', plan: { kind: 'own', setIds: [id], ...plan } }, token);
+  assert.equal((await exam({}, other)).data.code, 'no-set');
+  const some = (await exam({ count: 10 }, s.admin)).data.id;
+  assert.equal((s.school.examList() as any[]).find((e) => e.id === some).questions, 10);
+
+  for (const bad of [{ ...good, text: ' ' }, { ...good, options: ['a'] }, { ...good, options: ['a', ''] }, { ...good, right: 2 }, { ...good, image: { type: 'image/svg+xml', base64: 'AAAA' } }, { ...good, image: { type: 'image/png', base64: '"><script>' } }]) {
+    assert.match((await post(`/api/sets/${id}/questions`, { questions: [good, bad] })).data.code, /bad-/);
+  }
+  assert.equal((await s.call('GET', `/api/sets/${id}`, { token: s.teacher })).data.questions.length, 40, 'all or none');
+});

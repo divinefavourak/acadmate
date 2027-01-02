@@ -50,6 +50,16 @@ const ROUTES: Route[] = [
   ['GET', '/api/exams/:id/live', 'staff', ({ school, id }) => school.live(id)],
   ['GET', '/api/exams/:id/results', 'staff', ({ school, id }) => school.results(id)],
 
+  // `:id` is a set, then a question.
+  ['GET', '/api/sets', 'staff', ({ school, who }) => school.questionSets(who)],
+  ['POST', '/api/sets', 'staff', ({ school, who, body }) => ({ id: school.addQuestionSet(who, body) })],
+  ['GET', '/api/sets/:id', 'staff', ({ school, who, id }) => school.questionSet(who, id)],
+  ['POST', '/api/sets/:id', 'staff', ({ school, who, id, body }) => school.renameQuestionSet(who, id, body)],
+  ['POST', '/api/sets/:id/remove', 'staff', ({ school, who, id }) => school.removeQuestionSet(who, id)],
+  ['POST', '/api/sets/:id/questions', 'staff', ({ school, who, id, body }) => school.addOwnQuestions(who, id, body.questions)],
+  ['POST', '/api/questions/:id', 'staff', ({ school, who, id, body }) => school.changeOwnQuestion(who, id, body)],
+  ['POST', '/api/questions/:id/remove', 'staff', ({ school, who, id }) => school.removeOwnQuestion(who, id)],
+
   // Teachers prepare exams. Only an admin runs them.
   ['GET', '/api/licence', 'staff', ({ licensing, port }) => ({ licence: licensing?.view() ?? null, addresses: addresses().map((a) => `http://${a}:${port}`) })],
   ['POST', '/api/licence/activate', 'admin', ({ licensing, body }) => licensing?.activate(body.key)],

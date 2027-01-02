@@ -7,7 +7,8 @@ import {
   type PackContents, type PackQuestion, type QuestionMeta, type Result,
 } from '../../core/src/index.ts';
 import { openDb, transact, type Db } from './db.ts';
-import { Attempts, checkSecret, hashSecret, PIN_COST, newPin } from './secrets.ts';
+import * as sets from './question-sets.ts';
+import { Attempts, checkSecret, hashSecret, newPin, PIN_COST } from './secrets.ts';
 
 /** A PC counts as connected for this long after it was last heard from. */
 const CONNECTED_MS = 30_000;
@@ -406,7 +407,7 @@ export class School {
 
   createExam(
     by: Session,
-    input: { title: string; classIds: string[]; minutes?: number; plan: PaperPlan; shuffle: boolean; showResults: 'at-once' | 'when-released' },
+    input: { title: string; classIds: string[]; minutes?: number; plan: PaperPlan | sets.OwnPlan; shuffle: boolean; showResults: 'at-once' | 'when-released' },
   ): string {
     const title = text(input.title, 'title', 120);
     const classIds = [...new Set(input.classIds ?? [])];
@@ -414,10 +415,11 @@ export class School {
     if (!classIds.length || !classIds.every((id) => known.get(String(id)))) throw fail('no-class', 'Choose at least one class.');
     if (input.showResults !== 'at-once' && input.showResults !== 'when-released') throw fail('bad-choice', 'Choose when students see their results.');
 
-    const paper = this.draw(input.plan);
+    const own = input.plan?.kind === 'own' ? sets.paperFrom(this.db, by, input.plan) : null;
+    const paper = own ?? this.draw(input.plan as PaperPlan);
     const minutes = input.minutes ?? paper.minutes;
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 600) throw fail('bad-length', 'The exam must last between 1 and 600 minutes.');
-    const { questions, images } = this.snapshot(paper.questionIds);
+    const { questions, images } = 'questionIds' in paper ? this.snapshot(paper.questionIds) : paper;
 
     const id = randomUUID();
     transact(this.db, () => {
@@ -430,6 +432,17 @@ export class School {
     this.loadExams(id);
     return id;
   }
+
+  // ─── Teachers' own questions ───────────────────────────────────────────────
+
+  questionSets = (by: Session) => sets.listSets(this.db, by);
+  questionSet = (by: Session, id: string) => sets.readSet(this.db, by, id);
+  addQuestionSet = (by: Session, input: { title: string; subject: string }) => sets.addSet(this.db, by, input, this.now());
+  renameQuestionSet = (by: Session, id: string, input: { title: string; subject: string }) => sets.renameSet(this.db, by, id, input);
+  removeQuestionSet = (by: Session, id: string) => sets.removeSet(this.db, by, id);
+  addOwnQuestions = (by: Session, setId: string, list: sets.OwnQuestion[]) => sets.addQuestions(this.db, by, setId, list);
+  changeOwnQuestion = (by: Session, id: string, q: sets.OwnQuestion) => sets.changeQuestion(this.db, by, id, q);
+  removeOwnQuestion = (by: Session, id: string) => sets.removeQuestion(this.db, by, id);
 
   private draw(plan: PaperPlan) {
     if (plan?.kind === 'mock') {
