@@ -30,7 +30,7 @@ const contents = (code: string, n: number): PackContents => ({
 async function setUp(t: TestContext) {
   const at = folder();
   const web = {
-    linked: false, removed: false, removedFiles: false, down: false, premium: true, page: false, name: 'Ada Obi', userId: 'ada', downloads: [] as string[], codes: 0, damage: '',
+    linked: false, removed: false, removedFiles: false, down: false, premium: true, page: false, name: 'Ada Obi', userId: 'ada', downloads: [] as string[], codes: 0, damage: '', slowMs: 0,
     packs: new Map<string, ReturnType<typeof make>>(), time: Date.now(),
   };
   const make = (code: string, n: number, kind: 'FULL' | 'SAMPLE', version = 1) => {
@@ -54,6 +54,7 @@ async function setUp(t: TestContext) {
     if (web.removedFiles) return void send(401, { error: 'DEVICE_REMOVED', message: 'This app is no longer linked. Link it again.' });
     const pack = packs.find((p) => req.url === `/app/packs/${p.id}`)!;
     web.downloads.push(pack.id);
+    if (web.slowMs) await new Promise((r) => setTimeout(r, web.slowMs));
     if (web.damage === pack.id) return void res.end(Buffer.alloc(pack.data.length));
     res.end(pack.data);
   });
@@ -61,12 +62,12 @@ async function setUp(t: TestContext) {
   let own: Awaited<ReturnType<typeof startOwn>> | null = null;
   const clock = { now: web.time, tick: 0 };
   let asked = 0;
-  const open = async (key?: string) => {
+  const open = async (key?: string, more: { arrivesWhole?: boolean; silentMs?: number } = {}) => {
     await own?.stop();
     own = await startOwn({
       folder: dirname(at.file), ui: join(import.meta.dirname, '../app'), port: 0, key,
       engine: { api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, publicKey: keys.publicKey, deviceName: 'Ada’s PC', appVersion: '1.0.0', clock: () => clock.now, // Real ticks are not whole numbers.
-      ticks: () => clock.now - web.time + clock.tick + (asked++ % 2 ? 0.4 : 0.1), pollMs: 20 },
+      ticks: () => clock.now - web.time + clock.tick + (asked++ % 2 ? 0.4 : 0.1), pollMs: 20, ...more },
     });
     return own.engine;
   };
@@ -238,6 +239,22 @@ test('downloads only what changed, and keeps working when a download goes wrong'
   await s.ask('POST', '/own/update', {});
   await engine.finished();
   assert.match((await s.ask('GET', '/own')).problem, /No internet/);
+});
+
+test('a slow download is only given up on when nothing arrives, and a phone can’t tell', async (t) => {
+  const s = await setUp(t);
+  await s.ready('MTH');
+  s.web.slowMs = 400;
+  const pc = await s.open(undefined, { silentMs: 100 });
+  await s.ask('POST', '/own/subjects', { ids: ['PHY'] });
+  await pc.finished();
+  assert.match((await s.ask('GET', '/own')).problem, /No internet/);
+  const phone = await s.open(undefined, { silentMs: 100, arrivesWhole: true });
+  await s.ask('POST', '/own/update', {});
+  await phone.finished();
+  const home = await s.ask('GET', '/own');
+  assert.equal(home.problem, '');
+  assert.ok(home.subjects.find((x: any) => x.id === 'PHY').ready);
 });
 
 test('a removed device stops, and another student does not see the first one’s results', async (t) => {

@@ -12,11 +12,16 @@ type Saved = Omit<Attempt, 'paper'>;
 export async function fileStore(files: Files): Promise<PersonalStore> {
   /** The last write to each file, so two can't mix. */
   const writing = new Map<string, Promise<unknown>>();
+  /** Files whose only good copy is the .new one, because the phone died before the move. */
+  const unmoved = new Set<string>();
 
   /** Written beside the old one first, so a phone that dies halfway still has one of them whole. */
   function write(path: string, value: unknown): Promise<void> {
     const text = JSON.stringify(value);
     const turn = (writing.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => {
+      // Finished first, or the next line would write over it.
+      if (unmoved.has(path)) await files.move(`${path}.new`, path);
+      unmoved.delete(path);
       await files.write(`${path}.new`, text, 'text');
       await files.move(`${path}.new`, path);
     });
@@ -28,7 +33,9 @@ export async function fileStore(files: Files): Promise<PersonalStore> {
       const text = await files.read(name, 'text');
       if (!text) continue;
       try {
-        return JSON.parse(text) as T;
+        const value = JSON.parse(text) as T;
+        if (name !== path) unmoved.add(path);
+        return value;
       } catch {
         console.error('a damaged file was skipped', name);
       }

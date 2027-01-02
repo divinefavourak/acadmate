@@ -77,6 +77,7 @@ async function fits(where: string): Promise<void> {
   const [page, screen] = await run<[number, number]>('[document.documentElement.scrollWidth, innerWidth]');
   if (page > screen + 1) throw new Error(`${where} is ${page - screen} pixels too wide`);
 }
+const picked = () => run<string | null>(`document.querySelector('.options input:checked')?.closest('label').innerText ?? null`);
 const answer = `document.querySelector('.options input:not(:disabled)').click()`;
 
 try {
@@ -130,11 +131,23 @@ try {
   await see('All answers saved');
   await fits('The mock');
   await shot('mock');
+  const before = await picked();
+  if (!before) throw new Error('the answer was not picked');
   await wait(1000);
   await reopen();
   await see('Carry on');
   await tap('Carry on');
-  await see('1 of 40');
+  await see('Question 1');
+  if ((await picked()) !== before) throw new Error(`the answer before closing was "${before}", and after it was "${await picked()}"`);
+  // The last subject's tab starts out of sight on a phone.
+  await run(`[...document.querySelectorAll('.exam aside .grid button')].pop().click()`);
+  for (const _ of [1, 2, 3]) {
+    await tap('Next');
+    const seen = await run<boolean>(`(() => { const t = document.querySelector('.subjects [aria-current]').getBoundingClientRect(); return t.left >= 0 && t.right <= innerWidth + 1; })()`);
+    if (!seen) throw new Error('the open subject is out of sight');
+    await run(`[...document.querySelectorAll('.exam aside .grid button')].pop().click()`);
+    await wait(200);
+  }
   await tap('Submit');
   await see('Submit your exam?');
   if (!browser) { await back(); if ((await text()).includes('Submit your exam?')) throw new Error('the back button did not close the question'); await tap('Submit'); await see('Submit your exam?'); }
