@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { request } from 'node:http';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
@@ -293,4 +294,18 @@ test('this PC’s own backup folder is refused under any name', async (t) => {
   const shortcut = join(s.home, 'shortcut');
   symlinkSync(inside, shortcut, 'junction');
   for (const folder of [inside, shortcut, s.home]) await assert.rejects(s.backups.chooseFolder(folder), /already used/);
+});
+
+test('a request still being sent during a restore is refused', async (t) => {
+  const s = await setUp(t);
+  const spare = join(s.home, 'spare.db');
+  await s.school.copyTo(spare);
+  const sent = request(`${s.base}/api/classes`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${s.admin}` } });
+  const answer = new Promise<number>((done, fail) => sent.on('response', (res) => { res.resume(); done(res.statusCode!); }).on('error', fail));
+  sent.write('{"name":');
+  await new Promise((r) => setTimeout(r, 100));
+  await s.school.replaceWith(spare, join(s.home, 'aside.db'));
+  sent.end('"Sneaked in"}');
+  assert.equal(await answer, 401);
+  assert.equal(s.school.classes().length, 1);
 });

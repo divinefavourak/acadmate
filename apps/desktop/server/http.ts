@@ -166,6 +166,9 @@ async function handle(school: School, licensing: Licensing | null, backups: Back
     // A backup is a file, and is read as it comes in.
     const body = req.method === 'POST' && route.run !== restore ? await readBody(req, route.who === 'admin' || route.who === 'staff' ? MAX_STAFF_BODY : MAX_BODY) : {};
     return route.run({ school, licensing, backups, req, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', item: found[2] ?? '', who: who!, pc, token });
+    // A restore signs everyone out, and may have finished while the body was coming in.
+    if (who && !school.session(token)) throw new EngineError('sign-in', 'Sign in again.');
+    return route.run({ school, licensing, backups, req, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', who: who!, pc, token });
   }
   throw new EngineError('not-found', 'Not found.');
 }
