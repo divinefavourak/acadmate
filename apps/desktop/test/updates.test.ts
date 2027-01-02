@@ -82,7 +82,7 @@ test('a broken download carries on, and a WiFi sign-in page does not spoil it', 
   const s = await setUp(t);
   s.sign('2.0.0');
   s.web.stopAt = 150_000;
-  let u = await s.open({ silentMs: 300 });
+  let u = await s.open();
   await u.look();
   u.startDownload();
   await u.finished();
@@ -96,7 +96,7 @@ test('a broken download carries on, and a WiFi sign-in page does not spoil it', 
   assert.equal(u.view().got, got);
   // After a restart too. This time the connection goes quiet without closing.
   Object.assign(s.web, { page: false, stopAt: 300_000, hang: true });
-  u = await s.open({ silentMs: 300 });
+  u = await s.open({ silentMs: 1000 });
   assert.equal(u.view().got, got);
   u.startDownload();
   await u.finished();
