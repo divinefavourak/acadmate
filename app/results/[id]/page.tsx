@@ -2,6 +2,7 @@
 
 import { useEffect, useState, use } from "react";
 import Link from "next/link";
+import AskAi from "@/app/components/ai/AskAi";
 import MathText from "@/app/components/MathText";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiClient, ApiError } from "@/lib/api/client";
@@ -154,7 +155,7 @@ function ScoreBar({ val, color = "bg-brand-500" }: { val: number; color?: string
 
 // ─── Question Card ───────────────────────────────────────────────────────────
 
-function QuestionCard({ qa, index }: { qa: QuestionAnswer; index: number }) {
+function QuestionCard({ qa, index, resultId }: { qa: QuestionAnswer; index: number; resultId: string }) {
   const [open, setOpen] = useState(false);
   const status = qa.isCorrect === true ? "correct" : qa.isCorrect === false ? "incorrect" : "none";
   const statusLabel = qa.isCorrect === true ? "Correct" : qa.isCorrect === false ? "Incorrect" : "Unanswered";
@@ -259,6 +260,12 @@ function QuestionCard({ qa, index }: { qa: QuestionAnswer; index: number }) {
               </p>
             </div>
           )}
+
+          <AskAi
+            about={{ about: "mistake", resultId, questionId: qa.questionId }}
+            title="Ask the AI"
+            starters={[qa.isCorrect === false ? "Why is my answer wrong?" : "Explain the answer", "Teach me how to solve this kind"]}
+          />
         </div>
       )}
     </div>
@@ -597,8 +604,8 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
           <p className="text-slate-500 text-sm text-center py-8">No questions match this filter.</p>
         ) : (
           <div className="space-y-3">
-            {filteredAnswers.map((qa, i) => (
-              <QuestionCard key={qa.questionId} qa={qa} index={answers.indexOf(qa)} />
+            {filteredAnswers.map((qa) => (
+              <QuestionCard key={qa.questionId} qa={qa} index={answers.indexOf(qa)} resultId={result.id} />
             ))}
           </div>
         )}

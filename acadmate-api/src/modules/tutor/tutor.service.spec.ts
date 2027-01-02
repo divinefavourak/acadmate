@@ -53,7 +53,7 @@ describe('TutorService', () => {
     await service.ask('ada', notes, hi, NOW);
     expect((await service.ask('ada', notes, hi, NOW)).left).toBe(0);
     const later = new Date(NOW.getTime() + 400 * 24 * HOUR);
-    await expect(service.ask('ada', notes, hi, later)).rejects.toMatchObject({ status: 403, response: { code: 'AI_FREE_LIMIT' } });
+    await expect(service.ask('ada', notes, hi, later)).rejects.toMatchObject({ status: 403, response: { error: 'AI_FREE_LIMIT' } });
     expect(uses.map((u) => u.costMicros)).toEqual([400, 400, 400]);
     expect((await service.ask('obi', notes, hi, NOW)).left).toBe(2);
   });
@@ -61,21 +61,21 @@ describe('TutorService', () => {
   it('gives a Premium student a new allowance at midnight in Lagos', async () => {
     const { service } = setup({ plan: 'PREMIUM', settings: { premiumPerDay: 1 } });
     await service.ask('ada', notes, hi, NOW);
-    await expect(service.ask('ada', notes, hi, new Date('2027-01-02T22:59:00Z'))).rejects.toMatchObject({ response: { code: 'AI_DAILY_LIMIT' } });
+    await expect(service.ask('ada', notes, hi, new Date('2027-01-02T22:59:00Z'))).rejects.toMatchObject({ response: { error: 'AI_DAILY_LIMIT' } });
     expect((await service.ask('ada', notes, hi, new Date('2027-01-02T23:01:00Z'))).left).toBe(0);
   });
 
   it('stops for everyone when the month has cost too much, and starts again next month', async () => {
     const { service } = setup({ settings: { monthlyCapUsd: 1 }, replies: [{ text: 'Long answer', costMicros: 999_000 }] });
     await service.ask('ada', notes, hi, NOW);
-    await expect(service.ask('obi', notes, hi, NOW)).rejects.toMatchObject({ status: 503, response: { code: 'AI_OFF' } });
+    await expect(service.ask('obi', notes, hi, NOW)).rejects.toMatchObject({ status: 503, response: { error: 'AI_OFF' } });
     await expect(service.ask('obi', notes, hi, new Date('2027-02-01T09:00:00Z'))).resolves.toBeTruthy();
   });
 
   it.each([[{ ready: false }], [{ settings: { enabled: false } }]])('is off with %j', async (options) => {
     const { service, reply } = setup(options);
     expect((await service.status('ada', NOW)).available).toBe(false);
-    await expect(service.ask('ada', notes, hi, NOW)).rejects.toMatchObject({ response: { code: 'AI_OFF' } });
+    await expect(service.ask('ada', notes, hi, NOW)).rejects.toMatchObject({ response: { error: 'AI_OFF' } });
     expect(reply).not.toHaveBeenCalled();
   });
 
@@ -91,7 +91,7 @@ describe('TutorService', () => {
   it('stays quiet while an exam is running', async () => {
     const { service, state, reply } = setup();
     state.running = { id: 's1' };
-    await expect(service.ask('ada', notes, hi, NOW)).rejects.toMatchObject({ status: 409, response: { code: 'EXAM_RUNNING' } });
+    await expect(service.ask('ada', notes, hi, NOW)).rejects.toMatchObject({ status: 409, response: { error: 'EXAM_RUNNING' } });
     await expect(service.writeQuestions('ada', 't1', NOW)).rejects.toMatchObject({ status: 409 });
     expect(reply).not.toHaveBeenCalled();
   });

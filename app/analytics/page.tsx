@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import AskAi from "@/app/components/ai/AskAi";
 import Loader from "@/app/components/Loader";
 import { apiClient } from "@/lib/api/client";
 import WeakTopicsCard, { type WeakTopic } from "@/app/dashboard/components/WeakTopicsCard";
@@ -124,6 +125,10 @@ export default function AnalyticsPage() {
           />
         )}
       </div>
+
+      {(data?.totalTests ?? 0) > 0 && (
+        <AskAi about={{ about: "plan" }} title="Plan what to study next" starters={["Make me a 7-day study plan", "Which topic should I start with?"]} />
+      )}
     </div>
   );
 }

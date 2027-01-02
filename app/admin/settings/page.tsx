@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Loader from "@/app/components/Loader";
 import { apiClient, ApiError } from "@/lib/api/client";
 import EmailRemindersCard from "./EmailRemindersCard";
+import AiTutorCard from "./AiTutorCard";
 import FreeQuotaCard from "./FreeQuotaCard";
 import PaymentCard from "./PaymentCard";
 import SchoolPricesCard from "./SchoolPricesCard";
@@ -144,6 +145,7 @@ export default function ExamSettingsPage() {
       )}
 
       <FreeQuotaCard />
+      <AiTutorCard />
 
       <PaymentCard />
 

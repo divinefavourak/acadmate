@@ -26,7 +26,7 @@ export default function PrivacyPage() {
 
         <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
         <p className="text-slate-500 dark:text-slate-400 text-sm mb-10">
-          Last updated: June 18, 2026
+          Last updated: January 2, 2027
         </p>
 
         <div className="prose prose-slate dark:prose-invert max-w-none space-y-8">
@@ -143,7 +143,18 @@ export default function PrivacyPage() {
             <ul className="list-disc pl-5 space-y-1 mt-2">
               <li><strong>Google OAuth</strong> — optional sign-in.</li>
               <li><strong>SendGrid / Email provider</strong> — transactional email delivery.</li>
+              <li>
+                <strong>OpenRouter</strong> — runs the optional AI study helper, using AI companies
+                that may be outside Nigeria.
+              </li>
             </ul>
+            <p className="mt-3">
+              When you use the AI study helper, we send your question and what it is about: the notes
+              you are reading, the exam question and your answer, or your scores by subject and topic.
+              We don&rsquo;t send your name, email address or phone number, and we ask OpenRouter to use
+              only companies that don&rsquo;t keep or train on your questions. We don&rsquo;t save what
+              you ask or the answers. Please don&rsquo;t type personal details into it.
+            </p>
           </section>
 
           <section>

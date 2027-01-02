@@ -132,7 +132,7 @@ export class TutorService {
       where: { userId, status: 'IN_PROGRESS', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
       select: { id: true },
     });
-    if (running) throw new ConflictException({ code: 'EXAM_RUNNING', message: 'You have an exam in progress. Finish it, then ask the AI.' });
+    if (running) throw new ConflictException({ error: 'EXAM_RUNNING', message: 'You have an exam in progress. Finish it, then ask the AI.' });
   }
 
   /**
@@ -162,23 +162,25 @@ export class TutorService {
   }
 
   /** One at a time for all students, so nobody passes a limit and the cap holds. */
-  private take(userId: string, kind: UseKind, now: Date): Promise<{ id: string; left: number }> {
+  private async take(userId: string, kind: UseKind, now: Date): Promise<{ id: string; left: number }> {
+    // Read first: whoever holds the lock must not need a second connection, as those waiting may have them all.
+    const settings = await this.settings.getAiTutor();
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ai-use'))`;
-      const settings = await this.settings.getAiTutor();
       if (!this.ai.ready || !settings.enabled || (await this.spentMicros(tx, now)) + HOLD_MICROS > settings.monthlyCapUsd * 1e6) {
-        throw new ServiceUnavailableException({ code: 'AI_OFF', message: 'The AI is resting for now. Please check back later.' });
+        throw new ServiceUnavailableException({ error: 'AI_OFF', message: 'The AI is resting for now. Please check back later.' });
       }
       const { premium, limit, used } = await this.allowance(tx, userId, settings, now);
       if (used >= limit) {
         throw new HttpException({
-          code: premium ? 'AI_DAILY_LIMIT' : 'AI_FREE_LIMIT',
+          error: premium ? 'AI_DAILY_LIMIT' : 'AI_FREE_LIMIT',
           message: premium ? `You’ve used your ${limit} AI questions for today. You get more tomorrow.` : `You’ve used your ${limit} free AI questions. Premium students get ${settings.premiumPerDay} a day.`,
         }, HttpStatus.FORBIDDEN);
       }
       const { id } = await tx.aiUse.create({ data: { userId, kind, costMicros: HOLD_MICROS, createdAt: now }, select: { id: true } });
       return { id, left: limit - used - 1 };
-    });
+      // Many students can ask at the same moment. Waiting a little is better than an error.
+    }, { maxWait: 15_000, timeout: 15_000 });
   }
 
   /** Free students get a few for good; Premium students get more, every day. */
