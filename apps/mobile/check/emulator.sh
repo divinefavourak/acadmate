@@ -4,7 +4,9 @@ set -euo pipefail
 FOLDER="$RUNNER_TEMP/check"
 IMAGE='system-images;android-34;google_apis;x86_64'
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-mkdir -p "$FOLDER"
+# Otherwise the tool that makes the emulator and the one that runs it can use different folders.
+export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+mkdir -p "$FOLDER" "$ANDROID_AVD_HOME"
 
 node check/website.ts "$FOLDER" &
 WEBSITE=$!
@@ -16,10 +18,15 @@ npx cap sync android
 # Lets the emulator use the machine's own processor.
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
 sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-(yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
+(yes 2> /dev/null || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
 echo no | avdmanager create avd --force -n check -k "$IMAGE" -d pixel_5
 emulator -avd check -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$FOLDER/emulator.log" 2>&1 &
-timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+EMULATOR=$!
+for i in $(seq 150); do
+  [ "$(timeout 5 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
+  if [ "$i" = 150 ] || ! kill -0 "$EMULATOR" 2> /dev/null; then echo 'The emulator did not start.'; tail -40 "$FOLDER/emulator.log"; exit 1; fi
+  sleep 2
+done
 adb shell settings put global window_animation_scale 0
 
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
