@@ -80,6 +80,25 @@ test('a phone that dies between the two steps of a first save still has it', asy
   assert.equal(await (await fileStore(p.files)).get('token'), 'abc');
 });
 
+test('what was saved that way outlives a full phone too', async () => {
+  const p = phone();
+  const a = await fileStore(p.files);
+  await a.addAttempt(attempt('x'));
+  p.disk.delete('attempts/x.json');
+  p.diesBeforeMove = true;
+  await assert.rejects(a.saveAttempt(attempt('x', { answers: { q1: 'A' } })));
+  p.diesBeforeMove = false;
+
+  const b = await fileStore(p.files);
+  p.full = true;
+  await assert.rejects(b.saveAttempt(attempt('x', { answers: { q1: 'B' } })));
+  p.full = false;
+  const c = await fileStore(p.files);
+  assert.deepEqual((await c.attempt('x'))?.answers, { q1: 'A' });
+  await c.saveAttempt(attempt('x', { answers: { q1: 'C' } }));
+  assert.deepEqual((await (await fileStore(p.files)).attempt('x'))?.answers, { q1: 'C' });
+});
+
 test('what the engine changes reaches the phone only when it is saved', async () => {
   const a = await fileStore(phone().files);
   const mine = attempt('x');

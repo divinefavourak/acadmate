@@ -33,7 +33,7 @@ async function start() {
   const engine = await Personal.open({
     api: __API__, publicKey: __LICENCE_KEY__, platform: 'android', deviceName: phoneName(),
     appVersion: android ? (await App.getInfo()).version : '0',
-    store: await fileStore(phoneFiles), fetch: android ? phoneFetch : undefined,
+    store: await fileStore(phoneFiles), fetch: android ? phoneFetch : undefined, arrivesWhole: android,
   });
   // Updates come from the Play Store.
   answerHere((method, path, body) => (path.startsWith('/updates') ? Promise.resolve(null) : engine.handle(method, path, body)));

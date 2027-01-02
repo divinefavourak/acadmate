@@ -11,11 +11,13 @@ const APP = 'ng.com.acadmate.app';
 /** An emulator still starting up may take a request and never answer it. Everything gives up in time, so it can be tried again. */
 const adb = (...a: string[]) => execFileSync('adb', a, { encoding: 'utf8', timeout: 20_000 }).trim();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-let ask: (method: string, params?: object) => Promise<any>;
+class Silent extends Error {}
+let ask: (method: string, params?: object, ms?: number) => Promise<any>;
 let socket: WebSocket | null = null;
 
 async function connect(): Promise<void> {
-  for (let i = 0; ; i++) {
+  const end = Date.now() + 90_000;
+  for (;;) {
     try {
       if (!browser) adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${adb('shell', 'pidof', APP)}`);
       const pages = (await (await fetch('http://127.0.0.1:9333/json', { signal: AbortSignal.timeout(5000) })).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
@@ -26,27 +28,31 @@ async function connect(): Promise<void> {
       const waiting = new Map<number, (v: any) => void>();
       let n = 0;
       ws.onmessage = (m) => { const d = JSON.parse(String(m.data)); waiting.get(d.id)?.(d); waiting.delete(d.id); };
-      ask = (method, params = {}) => new Promise((done, no) => {
+      ask = (method, params = {}, ms = 20_000) => new Promise((done, no) => {
         const id = ++n;
-        const timer = setTimeout(() => no(new Error(`no answer to ${method}`)), 20_000);
+        const timer = setTimeout(() => no(new Silent(`no answer to ${method}`)), ms);
         waiting.set(id, (d) => { clearTimeout(timer); d.error ? no(new Error(d.error.message)) : done(d.result); });
         ws.send(JSON.stringify({ id, method, params }));
       });
+      // A page that is replaced while the app starts takes the connection, then never answers.
+      await ask('Runtime.evaluate', { expression: '1' }, 5000);
       return;
     } catch (err) {
-      if (i > 60) throw err;
+      console.log(`not connected yet: ${(err as Error).message.split('\n')[0]}`);
+      if (Date.now() > end) throw err;
       await wait(1000);
     }
   }
 }
-async function run<T = any>(expression: string): Promise<T> {
-  const r = await ask('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+async function run<T = any>(expression: string, ms?: number): Promise<T> {
+  const r = await ask('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, ms);
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
 }
-const text = () => run<string>('document.body?.innerText ?? ""').catch(() => '');
+/** Only looks, so it is safe to connect again and look once more. */
+const text = () => run<string>('document.body?.innerText ?? ""', 5000).catch(async (err) => { if (err instanceof Silent) { console.log('the page stopped answering'); await connect(); } return ''; });
 async function see(what: string, seconds = 30): Promise<void> {
-  for (let i = 0; i < seconds * 4; i++) { if ((await text()).includes(what)) return; await wait(250); }
+  for (const end = Date.now() + seconds * 1000; Date.now() < end;) { if ((await text()).includes(what)) return; await wait(250); }
   throw new Error(`never saw "${what}". The screen said:\n${await text()}`);
 }
 async function tap(what: string): Promise<void> {
@@ -77,6 +83,7 @@ async function fits(where: string): Promise<void> {
   const [page, screen] = await run<[number, number]>('[document.documentElement.scrollWidth, innerWidth]');
   if (page > screen + 1) throw new Error(`${where} is ${page - screen} pixels too wide`);
 }
+const picked = () => run<string | null>(`document.querySelector('.options input:checked')?.closest('label').innerText ?? null`);
 const answer = `document.querySelector('.options input:not(:disabled)').click()`;
 
 try {
@@ -130,11 +137,23 @@ try {
   await see('All answers saved');
   await fits('The mock');
   await shot('mock');
+  const before = await picked();
+  if (!before) throw new Error('the answer was not picked');
   await wait(1000);
   await reopen();
   await see('Carry on');
   await tap('Carry on');
-  await see('1 of 40');
+  await see('Question 1');
+  if ((await picked()) !== before) throw new Error(`the answer before closing was "${before}", and after it was "${await picked()}"`);
+  // The last subject's tab starts out of sight on a phone.
+  await run(`[...document.querySelectorAll('.exam aside .grid button')].pop().click()`);
+  for (const _ of [1, 2, 3]) {
+    await tap('Next');
+    const seen = await run<boolean>(`(() => { const t = document.querySelector('.subjects [aria-current]').getBoundingClientRect(); return t.left >= 0 && t.right <= innerWidth + 1; })()`);
+    if (!seen) throw new Error('the open subject is out of sight');
+    await run(`[...document.querySelectorAll('.exam aside .grid button')].pop().click()`);
+    await wait(200);
+  }
   await tap('Submit');
   await see('Submit your exam?');
   if (!browser) { await back(); if ((await text()).includes('Submit your exam?')) throw new Error('the back button did not close the question'); await tap('Submit'); await see('Submit your exam?'); }

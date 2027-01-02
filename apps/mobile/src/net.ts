@@ -4,6 +4,7 @@ import { fromBase64 } from '../../core/src/bytes.ts';
 /**
  * Asks the website from Android itself. The page's own fetch would need the website to
  * allow this app's address. Subjects arrive as base64, everything else as text or JSON.
+ * Android answers once it has everything, and gives up after a minute with nothing new.
  */
 export const phoneFetch: typeof fetch = async (input, init = {}) => {
   const url = String(input);
