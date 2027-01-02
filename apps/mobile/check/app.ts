@@ -8,7 +8,8 @@ import { writeFileSync } from 'node:fs';
 
 const [folder, websitePid, browser] = process.argv.slice(2);
 const APP = 'ng.com.acadmate.app';
-const adb = (...a: string[]) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
+/** An emulator still starting up may take a request and never answer it. Everything gives up in time, so it can be tried again. */
+const adb = (...a: string[]) => execFileSync('adb', a, { encoding: 'utf8', timeout: 20_000 }).trim();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let ask: (method: string, params?: object) => Promise<any>;
 let socket: WebSocket | null = null;
@@ -17,11 +18,11 @@ async function connect(): Promise<void> {
   for (let i = 0; ; i++) {
     try {
       if (!browser) adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${adb('shell', 'pidof', APP)}`);
-      const pages = (await (await fetch('http://127.0.0.1:9333/json')).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
+      const pages = (await (await fetch('http://127.0.0.1:9333/json', { signal: AbortSignal.timeout(5000) })).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
       const page = pages.find((p) => p.type === 'page' && p.url.startsWith('http'))!;
       socket?.close();
       const ws = (socket = new WebSocket(page.webSocketDebuggerUrl));
-      await new Promise((done, no) => { ws.onopen = done; ws.onerror = no; });
+      await new Promise((done, no) => { ws.onopen = done; ws.onerror = no; setTimeout(() => no(new Error('the app did not take the connection')), 5000); });
       const waiting = new Map<number, (v: any) => void>();
       let n = 0;
       ws.onmessage = (m) => { const d = JSON.parse(String(m.data)); waiting.get(d.id)?.(d); waiting.delete(d.id); };
@@ -61,7 +62,7 @@ async function shot(name: string): Promise<void> {
   const file = `${folder}/${String(++shots).padStart(2, '0')}-${name}.png`;
   await wait(400);
   if (browser) writeFileSync(file, Buffer.from((await ask('Page.captureScreenshot')).data, 'base64'));
-  else writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 50_000_000 }));
+  else writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 50_000_000, timeout: 20_000 }));
 }
 async function reopen(): Promise<void> {
   if (browser) { await ask('Page.reload'); await wait(500); return; }
