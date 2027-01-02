@@ -7,6 +7,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
+import { verifyAsync } from '@noble/ed25519';
+import { setSignatureFallback } from '../../core/src/licence.ts';
 import { Personal } from '../../core/src/personal.ts';
 import { answerHere } from '../../ui/src/api';
 import { Own } from '../../ui/src/own/Own';
@@ -23,6 +25,8 @@ const root = createRoot(document.getElementById('root')!);
 
 /** Such as "SM-A155F", so the student knows which phone it is on the website. */
 const phoneName = () => /Android [\d.]+; ([^;)]+?)(?: Build\/|;|\))/.exec(navigator.userAgent)?.[1] ?? 'My phone';
+
+setSignatureFallback((signature, signed, publicKey) => verifyAsync(signature, signed, publicKey));
 
 async function start() {
   const android = Capacitor.isNativePlatform();
