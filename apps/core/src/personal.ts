@@ -75,6 +75,9 @@ export interface PersonalOptions {
   /** Counts on by itself, whatever the date is set to. */
   ticks?: () => number;
   pollMs?: number;
+  /** This `fetch` answers only once everything has arrived, so nobody can tell slow from stopped. It must give up by itself. */
+  arrivesWhole?: boolean;
+  silentMs?: number;
 }
 
 const fail = (code: string, message: string) => new EngineError(code, message);
@@ -336,7 +339,8 @@ export class Personal {
   private async download(pack: PackInfo): Promise<Uint8Array<ArrayBuffer>> {
     if (!Number.isInteger(pack.size) || pack.size < 29 || pack.size > BIGGEST_PACK) throw fail('pack-damaged', `${pack.subject.name} can’t be downloaded. Update the app.`);
     const stop = new AbortController();
-    let timer = setTimeout(() => stop.abort(), SILENT_MS);
+    const giveUp = () => (this.o.arrivesWhole ? undefined : setTimeout(() => stop.abort(), this.o.silentMs ?? SILENT_MS));
+    let timer = giveUp();
     try {
       const res = await this.send(`/app/packs/${encodeURIComponent(pack.id)}`, { headers: { 'x-device': this.token }, signal: stop.signal });
       const data = new Uint8Array(pack.size);
@@ -346,7 +350,7 @@ export class Personal {
         const { done, value } = await parts.read().catch(() => { throw offline(); });
         if (done) break;
         clearTimeout(timer);
-        timer = setTimeout(() => stop.abort(), SILENT_MS);
+        timer = giveUp();
         if (at + value.length > pack.size) { at = pack.size + 1; break; }
         data.set(value, at);
         at += value.length;

@@ -16,7 +16,7 @@ export function Review({ id, onExit }: { id: string; onExit: () => void }) {
   const [paper, setPaper] = useState<Done | null>(null);
   const [trouble, setTrouble] = useState('');
   useEffect(() => { api<Done>('GET', `/student/exams/${id}/review`).then(setPaper, (err) => setTrouble(messageOf(err))); }, [id]);
-  if (!paper) return <main className="centre"><Brand /><h1>{trouble ? 'This can’t open' : 'Marking…'}</h1>{trouble && <><Notice>{trouble}</Notice><button data-back onClick={onExit}>Back</button></>}</main>;
+  if (!paper) return <main className="centre"><Brand /><h1>{trouble ? 'This can’t open' : 'Marking…'}</h1>{trouble && <Notice>{trouble}</Notice>}<button data-back onClick={onExit}>Back</button></main>;
   return <Answers id={id} paper={paper} onExit={onExit} />;
 }
 

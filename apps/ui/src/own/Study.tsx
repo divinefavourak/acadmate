@@ -14,7 +14,7 @@ export function Study({ id, onExit, onDone }: { id: string; onExit: () => void; 
   const [paper, setPaper] = useState<Paper | null>(null);
   const [trouble, setTrouble] = useState('');
   useEffect(() => { api<Paper>('GET', `/student/exams/${id}/paper`).then(setPaper, (err) => setTrouble(messageOf(err))); }, [id]);
-  if (!paper) return <main className="centre"><Brand /><h1>{trouble ? 'This can’t open' : 'Getting your questions…'}</h1>{trouble && <><Notice>{trouble}</Notice><button data-back onClick={onExit}>Back</button></>}</main>;
+  if (!paper) return <main className="centre"><Brand /><h1>{trouble ? 'This can’t open' : 'Getting your questions…'}</h1>{trouble && <Notice>{trouble}</Notice>}<button data-back onClick={onExit}>Back</button></main>;
   return <Asking id={id} paper={paper} onExit={onExit} onDone={onDone} />;
 }
 
