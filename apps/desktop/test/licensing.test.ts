@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { loadPrivateKey, newKeyPair, signLicence } from '../../../acadmate-api/src/modules/licences/licence-file.ts';
+import { EngineError } from '../../core/src/index.ts';
 import { answerSearches, search } from '../server/discovery.ts';
 import { Licensing, type LicensingOptions } from '../server/licensing.ts';
 import { School } from '../server/school.ts';
@@ -240,4 +241,9 @@ test('a restored school says when its licence is still on the old computer', asy
   assert.equal(await backups.restore(createReadStream(made), 'GOOD'), '');
   await next.licensing.finished();
   assert.equal(next.licensing.status(), 'active');
+
+  // A paused exam in the backup stops the questions from downloading.
+  next.school.packVersions = () => new Map();
+  next.licensing.startUpdate = () => { throw new EngineError('exam-on', 'Wait until the exam is over, then update.'); };
+  assert.match(await backups.restore(createReadStream(made), 'GOOD'), /Wait until the exam is over/);
 });

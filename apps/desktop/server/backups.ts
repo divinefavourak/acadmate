@@ -187,12 +187,10 @@ export class Backups {
     }
     if (!this.licensing) return '';
     await this.licensing.attach(this.school);
-    if (this.licensing.status() === 'active' || this.licensing.status() === 'grace') {
-      if (!this.school.packVersions().size) this.licensing.startUpdate();
-      return '';
-    }
+    // The data is already back, so a problem from here on is something to mention, not a failure.
     try {
-      await this.licensing.activate(licenceKey);
+      if (this.licensing.status() !== 'active' && this.licensing.status() !== 'grace') await this.licensing.activate(licenceKey);
+      else if (!this.school.packVersions().size) this.licensing.startUpdate();
       return '';
     } catch (err) {
       return err instanceof EngineError ? err.message : 'Your licence could not be checked. Enter your key on the School page.';
