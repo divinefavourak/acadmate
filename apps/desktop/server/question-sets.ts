@@ -85,21 +85,18 @@ export function removeQuestion(db: Db, who: Who, id: string): void {
 export function paperFrom(db: Db, who: Who, plan: OwnPlan) {
   const ids = Array.isArray(plan.setIds) ? [...new Set(plan.setIds)] : [];
   if (!ids.length || ids.length > 20) throw fail('bad-plan', 'Choose your questions.');
-  const images: PackContents['images'] = {};
   const all = ids.flatMap((setId) => {
     const set = mine(db, who, String(setId));
-    const rows = questionsIn(db, set.id);
+    // Without the pictures: there can be far more of them than the exam will use.
+    const rows = db.prepare('SELECT id, text, options, right, image IS NOT NULL AS pictured FROM ownQuestions WHERE setId = ? ORDER BY place').all(set.id) as unknown as (Omit<QuestionRow, 'image'> & { pictured: number })[];
     const waiting = rows.filter((q) => q.right === null).length;
     if (waiting) throw fail('no-answer', `${set.title} has ${waiting} ${waiting === 1 ? 'question' : 'questions'} with no right answer chosen. Choose ${waiting === 1 ? 'it' : 'them'} first.`);
-    return rows.map((q) => {
-      if (q.image) images[q.id] = JSON.parse(q.image) as Picture;
-      return {
-        id: q.id, text: q.text, image: q.image ? q.id : null, year: null, school: null, examType: null, difficulty: 'MEDIUM', topicId: null, proseTextId: null, explanation: null,
-        options: (JSON.parse(q.options) as string[]).map((text, i) => ({ id: `${q.id}-${LABELS[i]}`, label: LABELS[i], text, isCorrect: i === q.right })),
-        // Two sets for one subject count as one subject.
-        subject: { id: `own:${set.subject.toLowerCase()}`, name: set.subject }, topic: null,
-      };
-    });
+    return rows.map((q) => ({
+      id: q.id, text: q.text, image: q.pictured ? q.id : null, year: null, school: null, examType: null, difficulty: 'MEDIUM', topicId: null, proseTextId: null, explanation: null,
+      options: (JSON.parse(q.options) as string[]).map((text, i) => ({ id: `${q.id}-${LABELS[i]}`, label: LABELS[i], text, isCorrect: i === q.right })),
+      // Two sets for one subject count as one subject.
+      subject: { id: `own:${set.subject.toLowerCase()}`, name: set.subject }, topic: null,
+    }));
   });
   if (!all.length) throw fail('no-questions', 'These sets have no questions yet.');
   const count = plan.count ?? all.length;
@@ -107,7 +104,9 @@ export function paperFrom(db: Db, who: Who, plan: OwnPlan) {
   // A fair pick from all of them, still in the order they were written.
   const picked = new Set(count < all.length ? shuffle(all).slice(0, count).map((q) => q.id) : all.map((q) => q.id));
   const questions = all.filter((q) => picked.has(q.id));
-  for (const id of Object.keys(images)) if (!picked.has(id)) delete images[id];
+  const images: PackContents['images'] = {};
+  const picture = db.prepare('SELECT image FROM ownQuestions WHERE id = ?');
+  for (const q of questions) if (q.image) images[q.id] = JSON.parse((picture.get(q.id) as { image: string }).image) as Picture;
   return { questions, images, minutes: pacedMinutes(questions.length) };
 }
 

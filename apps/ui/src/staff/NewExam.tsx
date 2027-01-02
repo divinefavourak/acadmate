@@ -6,6 +6,8 @@ import type { StaffMe } from './Staff';
 
 interface Subject { id: string; code: string; name: string; counts: Record<string, number> }
 interface Klass { id: string; name: string; students: number }
+/** The most questions one exam can have. */
+const MOST = 300;
 type Kind = 'own' | 'mock' | 'JAMB' | 'WAEC' | 'NECO';
 
 export function NewExam({ me, onDone, onCancel }: { me: StaffMe; onDone: (id: string) => void; onCancel: () => void }) {
@@ -27,7 +29,7 @@ export function NewExam({ me, onDone, onCancel }: { me: StaffMe; onDone: (id: st
 
   const exam = kind === 'mock' || kind === 'own' ? 'JAMB' : kind;
   const ownTotal = sets.filter((s) => useSets.includes(s.id)).reduce((n, s) => n + s.questions, 0);
-  const ownCount = Math.min(Number(howMany) || ownTotal, ownTotal);
+  const ownCount = Math.min(Number(howMany) || ownTotal, ownTotal, MOST);
   const offered = (subjects ?? []).filter((s) => s.counts[exam] && !(kind === 'mock' && s.code === 'ENG')).sort((a, b) => a.name.localeCompare(b.name));
   const chosen = picked.filter((id) => offered.some((s) => s.id === id));
   const total = offered.filter((s) => chosen.includes(s.id)).reduce((n, s) => n + s.counts[exam], 0);
@@ -73,7 +75,7 @@ export function NewExam({ me, onDone, onCancel }: { me: StaffMe; onDone: (id: st
           {subjects && !offered.length && <p>There are no {exam} questions on this computer yet.</p>}
         </Choices>}
         <div className="pair">
-          {kind === 'own' && <Field label="Number of questions" type="number" min={1} max={300} value={howMany} placeholder={String(ownTotal || '')} onChange={(e) => setHowMany(e.target.value)} hint={Number(howMany) > ownTotal ? `Only ${ownTotal} available, so the exam will have ${ownTotal}.` : 'Leave empty to use all of them. A smaller number picks at random.'} />}
+          {kind === 'own' && <Field label="Number of questions" type="number" min={1} max={300} value={howMany} placeholder={String(Math.min(ownTotal, MOST) || '')} onChange={(e) => setHowMany(e.target.value)} hint={Number(howMany) > ownTotal ? `Only ${ownTotal} available, so the exam will have ${ownTotal}.` : ownTotal > MOST ? `An exam can have up to ${MOST}. Leave empty to pick ${MOST} at random.` : 'Leave empty to use all of them. A smaller number picks at random.'} />}
           {kind !== 'mock' && kind !== 'own' && <Field label="Number of questions" type="number" min={1} max={300} required value={count || ''} onChange={(e) => setCount(Number(e.target.value))} hint={chosen.length ? (total < count ? `Only ${total} available, so the exam will have ${total}.` : `Shared equally between ${many(chosen.length, 'subject')}`) : undefined} />}
           <Field label="Minutes" name="minutes" type="number" min={1} max={600} key={kind} placeholder={String(kind === 'mock' ? 120 : Math.max(5, Math.ceil((kind === 'own' ? ownCount : Math.min(count, total || count)) * 0.75)))} hint="Leave empty for JAMB’s pace" />
         </div>
