@@ -101,6 +101,7 @@ export class ResultsService {
             mode: true,
             status: true,
             durationMinutes: true,
+            usedSeconds: true,
             startedAt: true,
             submittedAt: true,
             questions: {

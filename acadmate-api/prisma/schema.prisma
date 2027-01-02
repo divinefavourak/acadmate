@@ -543,6 +543,8 @@ model ExamSession {
   durationMinutes  Int               @default(120)
   totalQuestions   Int
   /// Set when it was sat offline in the phone or PC app, which makes the id. Never counts on a leaderboard.
+  /// From the apps, where a paper can be left and finished days later. Null = count from start to submit.
+  usedSeconds      Int?
   appAttemptId     String?
   currentQuestion  Int               @default(0)
   createdAt        DateTime          @default(now())
