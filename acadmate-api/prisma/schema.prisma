@@ -57,6 +57,7 @@ model User {
   appDevices      AppDevice[]
   authoredBlogPosts BlogPost[]    @relation("AuthoredBlogPosts")
   topicNoteReads    TopicNoteRead[]
+  aiUses            AiUse[]
   forumThreads      ForumThread[] @relation("AuthoredThreads")
   forumReplies      ForumReply[]  @relation("AuthoredReplies")
   liveSessions      LiveSession[] @relation("CreatedLiveSessions")
@@ -76,6 +77,23 @@ model User {
   @@index([referredById])
   @@index([premiumUntil])
   @@map("users")
+}
+
+/// One AI answer. We keep what it cost, never what was asked or answered.
+model AiUse {
+  id         String   @id @default(cuid())
+  userId     String
+  kind       String   // notes, mistake, plan or questions
+  costMicros Int      // millionths of a dollar
+  /// False when it failed, so the student got the turn back.
+  counted    Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("ai_uses")
 }
 
 // Which study letters a student has been sent, so nobody gets one twice.

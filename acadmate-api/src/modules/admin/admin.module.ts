@@ -19,6 +19,7 @@ import { AdminBlogController } from './blog/admin-blog.controller';
 import { AdminSettingsController } from './settings/admin-settings.controller';
 import { AdminEmailRemindersController } from './settings/admin-email-reminders.controller';
 import { AdminEmailsController } from './emails/admin-emails.controller';
+import { AdminAiTutorController } from './settings/admin-ai-tutor.controller';
 import { AdminFreeQuotaController } from './settings/admin-free-quota.controller';
 import { AdminSchoolPricesController } from './settings/admin-school-prices.controller';
 import { AdminPaymentController } from './settings/admin-payment.controller';
@@ -33,9 +34,10 @@ import { SettingsModule } from '../settings/settings.module';
 import { UploadModule } from '../upload/upload.module';
 import { AuthModule } from '../auth/auth.module';
 import { EngagementModule } from '../engagement/engagement.module';
+import { TutorModule } from '../tutor/tutor.module';
 
 @Module({
-  imports: [BlogModule, SettingsModule, UploadModule, AuthModule, EngagementModule, PushModule, PremiumModule],
+  imports: [BlogModule, SettingsModule, UploadModule, AuthModule, EngagementModule, PushModule, PremiumModule, TutorModule],
   controllers: [
     AdminQuestionsController,
     AdminImportsController,
@@ -49,6 +51,7 @@ import { EngagementModule } from '../engagement/engagement.module';
     AdminSettingsController,
     AdminEmailRemindersController,
     AdminEmailsController,
+    AdminAiTutorController,
     AdminFreeQuotaController,
     AdminPaymentController,
     AdminSchoolPricesController,

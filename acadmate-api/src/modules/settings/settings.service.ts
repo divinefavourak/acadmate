@@ -68,6 +68,22 @@ export interface FreeQuotaSettings {
 export const DEFAULT_FREE_QUOTA: FreeQuotaSettings = { enabled: false, perSubject: 10 };
 export const MAX_FREE_PER_SUBJECT = 200;
 
+// The AI study helper (see TutorService). It also needs OPENROUTER_API_KEY on the server.
+export const AI_TUTOR_KEY = 'ai_tutor';
+
+export interface AiTutorSettings {
+  enabled: boolean;
+  /** AI questions a free account gets, for life. */
+  freeTotal: number;
+  premiumPerDay: number;
+  /** The AI turns itself off when a calendar month has cost this much. */
+  monthlyCapUsd: number;
+}
+
+export const DEFAULT_AI_TUTOR: AiTutorSettings = { enabled: true, freeTotal: 3, premiumPerDay: 20, monthlyCapUsd: 10 };
+export const MAX_AI_QUESTIONS = 200;
+export const MAX_AI_CAP_USD = 1000;
+
 // How students pay for Premium: a bank transfer, then an "I've paid" message
 // on WhatsApp. An admin grants Premium after checking the receipt.
 export const PAYMENT_DETAILS_KEY = 'payment_details';
@@ -242,6 +258,21 @@ export class SettingsService {
       enabled: typeof v.enabled === 'boolean' ? v.enabled : DEFAULT_FREE_QUOTA.enabled,
       perSubject: Math.min(MAX_FREE_PER_SUBJECT, Math.max(1, n)),
     };
+  }
+
+  // ─── AI study helper ───────────────────────────────────────────────────────
+  // Not cached: turning it off must work at once, and a failed read must stop
+  // spending rather than fall back to "on".
+
+  async getAiTutor(): Promise<AiTutorSettings> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: AI_TUTOR_KEY } });
+    return { ...DEFAULT_AI_TUTOR, ...(row?.value as Partial<AiTutorSettings> | undefined) };
+  }
+
+  /** The admin DTO has already checked the numbers. */
+  async setAiTutor(input: Partial<AiTutorSettings>): Promise<AiTutorSettings> {
+    const changes = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+    return this.lockedUpdate(AI_TUTOR_KEY, (raw) => ({ ...DEFAULT_AI_TUTOR, ...(raw as Partial<AiTutorSettings> | undefined), ...changes }));
   }
 
   // ─── Premium payment details ───────────────────────────────────────────────
