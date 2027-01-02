@@ -93,7 +93,10 @@ function answerIn(said: string, options: string[]): number {
 /** Where the next option begins, or -1. `have` is how many this question has already. */
 function startOfOptions(line: string, have = 0): number {
   const m = line.match(/^\s*(\*?)\s*[([]?([A-Ea-e])\s*[.)\]:]\s*/);
-  if (m && (LETTERS.indexOf(m[2].toUpperCase()) === have || m[2].toUpperCase() === 'A')) return 0;
+  const at = m ? LETTERS.indexOf(m[2].toUpperCase()) : -1;
+  if (m && (at === have || at === 0)) return 0;
+  // A skipped letter, as in A, B, D. It keeps its place, so the teacher is told which is missing. Not "e.g." or "D. H. Lawrence".
+  if (m && have && at > have && !/^\s*[a-e]\.\s*[a-z]\./i.test(line)) return 0;
   // Further along the line, only if A is followed by B, so "Vitamin A. It is" isn't one.
   // The last such A, as in "Vitamin A. helps the eye. A. Yes B. No".
   let found = -1;
@@ -110,7 +113,10 @@ function addOptions(q: Draft, line: string): void {
     rest = rest.slice(m[0].length);
     const next = LETTERS[at + 1];
     const upper = m[2] === m[2].toUpperCase();
-    const cut = next ? rest.search(new RegExp(`\\s\\*?\\s*[(\\[]?${upper ? next : next.toLowerCase()}\\s*[.)\\]]\\s*\\S`)) : -1;
+    let cut = next ? rest.search(new RegExp(`\\s\\*?\\s*[(\\[]?${upper ? next : next.toLowerCase()}\\s*[.)\\]]\\s*\\S`)) : -1;
+    // A skipped letter on the same line, only after a wide gap, so "Vitamin D. " stays whole.
+    const later = LETTERS.slice(at + 2).join('');
+    if (cut < 0 && later) cut = rest.search(new RegExp(`(?:\\t|\\s{2,})\\*?[(\\[]?[${upper ? later : later.toLowerCase()}]\\s*[.)\\]]\\s*\\S`));
     let text = (cut < 0 ? rest : rest.slice(0, cut)).trim();
     let star = !!m[1];
     // One star at either end marks it. Two are *bold*.
