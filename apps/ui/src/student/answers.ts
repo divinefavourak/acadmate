@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, codeOf, OFFLINE } from '../api';
+import { delivered } from './last';
 
 type Answers = Record<string, string | null>;
 
@@ -19,20 +20,13 @@ export async function sendLate(examId: string, admissionNo: string, token: strin
   write(key, {});
 }
 
-/** On a student's own computer, when the time runs out: sends the answers picked just before that weren't saved yet. */
-export async function sendLast(key: string, path: string): Promise<void> {
+/** On a student's own computer, when the time runs out: sends the answers picked just before that weren't saved yet. False if they still aren't. */
+export async function sendLast(key: string, path: string): Promise<boolean> {
   const answers = read(key);
-  if (!Object.keys(answers).length) return;
-  for (let i = 0; i < 3; i++) {
-    try {
-      await api('POST', `${path}/answers`, { body: { rev: 0, answers } });
-      break;
-    } catch (err) {
-      if (codeOf(err) === 'not-writing') break;
-      await new Promise((next) => setTimeout(next, 500));
-    }
-  }
-  write(key, {});
+  if (!Object.keys(answers).length) return true;
+  const done = await delivered(() => api('POST', `${path}/answers`, { body: { rev: 0, answers } }));
+  if (done) write(key, {});
+  return done;
 }
 
 /**
