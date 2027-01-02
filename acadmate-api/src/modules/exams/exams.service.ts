@@ -23,6 +23,7 @@ import {
   PAYWALL_CODES,
 } from '../quota/quota.service';
 import { ExamExpiryService } from './exam-expiry.service';
+import { saveResult } from './save-result';
 import { ScoringService } from './scoring.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { CacheService } from '../../cache/cache.service';
@@ -565,9 +566,7 @@ export class ExamsService {
       (q) => !flaggedIds.has(q.questionId),
     );
 
-    // The year breakdown feeds the past-paper leaderboards.
-    const { correct, incorrect, unanswered, score, subjectBreakdown, topicBreakdown, yearBreakdown } =
-      this.scoring.computeScore(scorableAnswers, effectiveTotal, scorableQuestions);
+    const marked = this.scoring.computeScore(scorableAnswers, effectiveTotal, scorableQuestions);
 
     // Interactive transaction: resultId needed for child rows
     const result = await this.prisma.$transaction(async (tx) => {
@@ -579,54 +578,7 @@ export class ExamsService {
         },
       });
 
-      const newResult = await tx.result.create({
-        data: {
-          examSessionId: sessionId,
-          userId,
-          totalQuestions: examSession.totalQuestions,
-          correct,
-          incorrect,
-          unanswered,
-          score,
-          subjectBreakdown: subjectBreakdown.reduce((acc, s) => ({ ...acc, [s.subjectId]: s }), {}),
-          topicBreakdown: topicBreakdown.reduce((acc, t) => ({ ...acc, [t.topicId]: t }), {}),
-        },
-      });
-
-      await Promise.all([
-        subjectBreakdown.length > 0 &&
-          tx.resultSubjectBreakdown.createMany({
-            data: subjectBreakdown.map((s) => ({
-              resultId: newResult.id,
-              subjectId: s.subjectId,
-              name: s.name,
-              correct: s.correct,
-              total: s.total,
-            })),
-          }),
-        topicBreakdown.length > 0 &&
-          tx.resultTopicBreakdown.createMany({
-            data: topicBreakdown.map((t) => ({
-              resultId: newResult.id,
-              topicId: t.topicId,
-              name: t.name,
-              correct: t.correct,
-              total: t.total,
-            })),
-          }),
-        yearBreakdown.length > 0 &&
-          tx.resultYearBreakdown.createMany({
-            data: yearBreakdown.map((y) => ({
-              resultId: newResult.id,
-              userId,
-              year: y.year,
-              correct: y.correct,
-              total: y.total,
-            })),
-          }),
-      ]);
-
-      return newResult;
+      return saveResult(tx, { examSessionId: sessionId, userId, totalQuestions: examSession.totalQuestions }, marked);
     });
 
     // New result means analytics and results list are stale — bust both caches.

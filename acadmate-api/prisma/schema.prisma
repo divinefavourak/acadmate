@@ -524,6 +524,10 @@ model ExamSession {
   expiresAt        DateTime?
   durationMinutes  Int               @default(120)
   totalQuestions   Int
+  /// From the apps, where a paper can be left and finished days later. Null = count from start to submit.
+  usedSeconds      Int?
+  /// Set when it was sat offline in the phone or PC app, which makes the id. Never counts on a leaderboard.
+  appAttemptId     String?
   currentQuestion  Int               @default(0)
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
@@ -536,6 +540,7 @@ model ExamSession {
   result        Result?
 
   @@unique([liveSessionId, userId])
+  @@unique([userId, appAttemptId])
   @@index([userId])
   @@index([userId, status])
   @@map("exam_sessions")

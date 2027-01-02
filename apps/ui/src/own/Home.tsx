@@ -55,6 +55,7 @@ export function Home({ view: v, refresh, open }: { view: OwnView; refresh: () =>
                     ))}</tbody>
                   </table>
                 </div>
+                <p><small>{v.unsent ? `${many(v.unsent, 'result')} will go to your account on the website when you are online.` : 'These are in your account on the website too.'}</small></p>
                 {!all && done.length > SHOWN && <p><button className="quiet" onClick={() => setAll(true)}>Show all {done.length}</button></p>}
               </section>
             )}

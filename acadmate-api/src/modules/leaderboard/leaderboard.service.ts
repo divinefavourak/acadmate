@@ -97,6 +97,8 @@ export class LeaderboardService {
   private resultWhere(type: LeaderboardType, period?: number) {
     return {
       examSession: {
+        // The apps keep the answers on the student's own device.
+        appAttemptId: null,
         // Retries re-answer questions the student has already seen, so they
         // never count towards a board.
         mode:

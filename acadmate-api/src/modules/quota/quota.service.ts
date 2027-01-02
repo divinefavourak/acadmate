@@ -33,9 +33,10 @@ type Db = Prisma.TransactionClient | PrismaService;
  * drawing new free questions, so the two can never disagree.
  *
  * Every session counts, open or submitted, so starting several sessions at
- * once can't stretch the allowance. Three kinds don't use it up: live sessions
- * (admin-run events), the daily challenge (outside the quota by design) and
- * retries, whose questions were all served before in the session retried.
+ * once can't stretch the allowance. Four kinds don't use it up: live sessions
+ * (admin-run events), the daily challenge (outside the quota by design),
+ * retries, whose questions were all served before in the session retried, and
+ * the phone and PC apps, which come with their own free questions.
  */
 export function seenByUser(userId: string): Prisma.Sql {
   return Prisma.sql`EXISTS (
@@ -43,6 +44,7 @@ export function seenByUser(userId: string): Prisma.Sql {
     JOIN exam_sessions es ON es.id = esq."examSessionId"
     WHERE es."userId" = ${userId}
       AND es."liveSessionId" IS NULL
+      AND es."appAttemptId" IS NULL
       AND es.mode NOT IN ('DAILY'::"ExamMode", 'RETRY'::"ExamMode")
       AND esq."questionId" = q.id
   )`;
@@ -81,7 +83,7 @@ export class QuotaService {
       FROM exam_session_questions esq
       JOIN exam_sessions es ON es.id = esq."examSessionId"
       JOIN questions q ON q.id = esq."questionId"
-      WHERE es."userId" = ${userId} AND es."liveSessionId" IS NULL
+      WHERE es."userId" = ${userId} AND es."liveSessionId" IS NULL AND es."appAttemptId" IS NULL
         AND es.mode NOT IN ('DAILY'::"ExamMode", 'RETRY'::"ExamMode")
       GROUP BY q."subjectId"
     `;

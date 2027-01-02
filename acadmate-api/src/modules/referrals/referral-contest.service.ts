@@ -129,7 +129,7 @@ export class ReferralContestService {
     ]);
     const finished = await this.prisma.result.groupBy({
       by: ['userId'],
-      where: { userId: { in: friends.map((f) => f.id) } },
+      where: { userId: { in: friends.map((f) => f.id) }, examSession: { appAttemptId: null } },
       _count: { _all: true },
     });
     const examsBy = new Map(finished.map((r) => [r.userId, r._count._all]));

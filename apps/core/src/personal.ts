@@ -106,6 +106,9 @@ export class Personal {
   /** Papers being written, so a question isn't read from the disk each time. */
   private readonly open = new Map<string, { attempt: Attempt; lookedAt: number; savedUsed: number }>();
   private closed = false;
+  /** Finished papers the website has. */
+  private sent = new Set<string>();
+  private sending: Promise<void> | null = null;
   /** Papers handed in when the time ran out, and when. An answer picked just before may still be on its way. */
   private readonly timedOut = new Map<string, number>();
   /** The last thing asked of each paper. One at a time, so an answer can't slip in while it is being marked. */
@@ -129,6 +132,7 @@ export class Personal {
     p.pass = await readPass((await store.get('pass')) ?? '', options.publicKey);
     p.manifest = JSON.parse((await store.get('manifest')) || 'null');
     p.wanted = new Set(JSON.parse((await store.get('wanted')) || '[]'));
+    p.sent = new Set(JSON.parse((await store.get('sent')) || '[]'));
     for (const saved of await store.packs()) {
       try {
         p.packs.set(saved.subjectId, { packId: saved.packId, kind: saved.kind, contents: await openPack(saved.data, saved.key) });
@@ -232,10 +236,45 @@ export class Personal {
 
   /** Once a day, without a word when there is no internet. */
   async check(): Promise<void> {
-    if (!this.token || this.job || this.clock() - this.checkedAt < DAY_MS) return;
+    if (!this.token || this.job) return;
+    await this.sendResults();
+    if (this.job || this.clock() - this.checkedAt < DAY_MS) return;
     this.startUpdate();
     await this.job;
     if (this.problem === offline().message) this.problem = '';
+  }
+
+  /** Puts finished papers in the student's results on the website. Says nothing, as it tries again later. */
+  private sendResults(): Promise<void> {
+    this.sending ??= this.sendEach()
+      .catch((err) => { if (!(err instanceof EngineError)) console.error('results could not be sent', err); })
+      .finally(() => { this.sending = null; });
+    return this.sending;
+  }
+
+  /** Not the ones a last answer may still change. */
+  private readonly toSend = (a: AttemptSummary) => a.submittedAt !== null && !this.sent.has(a.id) && !(this.ticks() - (this.timedOut.get(a.id) ?? -Infinity) < LATE_MS);
+
+  private async sendEach(): Promise<void> {
+    const userId = this.pass?.userId;
+    if (!this.token || !userId) return;
+    for (const { id } of (await this.o.store.attempts(userId)).filter(this.toSend)) {
+      // An answer taken just in time may still be saving.
+      await this.turns.get(id);
+      const a = await this.o.store.attempt(id);
+      // They may have unlinked, or someone else linked, since.
+      if (!a || this.closed || this.pass?.userId !== userId || !this.token) return;
+      const { kind, startedAt, submittedAt, usedMs, limitMs, answers } = a;
+      try {
+        await this.ask('/app/attempts', { headers: { 'x-device': this.token }, body: { id, kind, startedAt, submittedAt, usedMs, limitMs, questions: countedIn(a).map((q) => q.id), answers } });
+      } catch (err) {
+        // One the website won't take must not hold back the rest.
+        if (err instanceof EngineError && err.code !== 'offline' && err.code !== 'DEVICE_REMOVED') continue;
+        throw err;
+      }
+      this.sent.add(id);
+      await this.save('sent', JSON.stringify([...this.sent]));
+    }
   }
 
   // ─── Subjects ──────────────────────────────────────────────────────────────
@@ -283,6 +322,7 @@ export class Personal {
 
   private async update(): Promise<void> {
     await this.refresh();
+    void this.sendResults();
     const need = this.manifest!.packs.filter((p) => this.wanted.has(p.subject.id) && this.packs.get(p.subject.id)?.packId !== p.id);
     for (const [done, pack] of need.entries()) {
       if (this.closed) return;
@@ -346,6 +386,7 @@ export class Personal {
       updating: this.job !== null,
       progress: this.progress,
       problem: this.problem,
+      unsent: attempts.filter(this.toSend).length,
       attempts: attempts.sort((a, b) => b.startedAt - a.startedAt).map(({ result, userId: _, ...a }) => ({ ...a, score: result?.score ?? null })),
       ...strengths(done.map((a) => a.result!)),
     };
@@ -538,6 +579,7 @@ export class Personal {
     if (a.submittedAt === null) throw fail('not-over', 'Submit this paper first.');
     // The right answers are on the screen now.
     this.timedOut.delete(id);
+    void this.sendResults();
     return {
       id: a.id, title: a.title, kind: a.kind, result: a.result!, usedMs: a.usedMs, limitMs: a.limitMs, submittedAt: a.submittedAt,
       questions: countedIn(a).map((q) => ({ ...forStudent(q, a.id), subject: q.subject, topic: q.topic?.name ?? null, year: q.year, ...this.explain(q), chosen: a.answers[q.id] ?? null })),
