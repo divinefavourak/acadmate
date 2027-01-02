@@ -721,7 +721,7 @@ export class School {
     const exam = this.exam(examId);
     this.needWriting(student, exam);
     const seed = exam.shuffle ? `${exam.id}:${student.id}` : null;
-    const order = seed ? orderFor(exam.questions.map((q) => ({ id: q.id, subjectId: q.subject.id })), seed) : exam.questions.map((q) => q.id);
+    const order = orderFor(exam.questions.map((q) => ({ id: q.id, subjectId: q.subject.id })), seed);
     return {
       questions: order.map((id) => ({ ...forStudent(exam.byId.get(id)!, seed), subject: exam.byId.get(id)!.subject })),
       ...this.answersOf(examId, student.id),

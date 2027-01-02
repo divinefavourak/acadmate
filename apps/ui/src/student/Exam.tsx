@@ -4,6 +4,7 @@ import { previousWithPassage, splitPassage } from '@/lib/passage';
 import { api } from '../api';
 import { Brand, Dialog, Notice, clock, many, useAction, usePoll } from '../ui';
 import { answersKey, sendLate, useAnswers } from './answers';
+import { subjectsOf } from './subjects';
 import { usePictures } from './pictures';
 import { Calculator } from './Calculator';
 import { Result, type Me } from './Student';
@@ -81,13 +82,21 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
   const [calculator, setCalculator] = useState(false);
   const { busy, error, run, setError } = useAction();
   const q = paper.questions[at];
+  const subjects = useMemo(() => subjectsOf(paper.questions), [paper]);
+  const subject = subjects.find((x) => at >= x.from && at < x.to)!;
+  const mine = paper.questions.slice(subject.from, subject.to);
+  const number = at - subject.from + 1;
+  const answered = (x: { from: number; to: number }) => paper.questions.slice(x.from, x.to).filter((y) => answers[y.id]).length;
+  /** Where the student was in each subject, to go back there. */
+  const places = useRef(new Map<string, number>());
+  const openSubject = (x: typeof subject) => { if (x.id !== subject.id) go(places.current.get(x.id) ?? x.from); };
   const paused = state.phase === 'paused';
   const left = useCountdown(state.timeLeft ?? 0, state.at, paused);
   const closed = paused || left <= 0;
   const done = paper.questions.filter((x) => answers[x.id]).length;
-  const texts = useMemo(() => paper.questions.map((x) => x.text), [paper]);
+  const texts = useMemo(() => mine.map((x) => x.text), [subject]);
   const passage = useMemo(() => splitPassage(q.text), [q]);
-  const same = passage && previousWithPassage(texts, at, passage.passage);
+  const same = passage && previousWithPassage(texts, number - 1, passage.passage);
   const image = usePictures(paper.questions, q.id, path, me.token)[q.id];
   const go = (n: number) => setAt(Math.min(paper.questions.length - 1, Math.max(0, n)));
   const mark = () => setMarked((m) => { const next = new Set(m); if (!next.delete(q.id)) next.add(q.id); return next; });
@@ -95,7 +104,7 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
   // In the Windows app, the exam fills the screen until it is handed in.
   useEffect(() => { window.acadmatePc?.lock(true); return () => window.acadmatePc?.lock(false); }, []);
   const main = useRef<HTMLDivElement>(null);
-  useEffect(() => { main.current?.scrollTo(0, 0); }, [at]);
+  useEffect(() => { main.current?.scrollTo(0, 0); places.current.set(subject.id, at); }, [at]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -131,6 +140,11 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
       </header>
       {offline && <Notice kind="info">This computer has lost the main computer. Keep answering. Your answers are kept here and will be sent when it comes back.</Notice>}
       {refused && !closed && <Notice>The main computer isn’t accepting your answers. Raise your hand.</Notice>}
+      {subjects.length > 1 && (
+        <nav className="subjects" aria-label="Subjects">
+          {subjects.map((x) => <button key={x.id} aria-current={x.id === subject.id ? 'true' : undefined} onClick={() => openSubject(x)}>{x.name}<small>{answered(x)} of {x.to - x.from}<span className="hide"> answered</span></small></button>)}
+        </nav>
+      )}
       <div className="work">
         <div className="sheet" ref={main}>
           <section className="question">
@@ -138,7 +152,7 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
               <span>{q.subject.name}</span>
               <button className={marked.has(q.id) ? 'on' : ''} aria-pressed={marked.has(q.id)} onClick={mark}>{marked.has(q.id) ? 'Marked for review' : 'Mark for review'}</button>
             </div>
-            <h1>Question {at + 1}<small> of {paper.questions.length}</small></h1>
+            <h1>Question {number}<small> of {mine.length}</small></h1>
             {passage && (
               <details open className="passage" key={q.id}>
                 <summary>Passage{same ? `, same as question ${same}` : ''}</summary>
@@ -162,13 +176,13 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
           </fieldset>
         </div>
         <aside>
-          <h2>Questions</h2>
-          <p>{done} of {paper.questions.length} answered</p>
+          <h2>{subjects.length > 1 ? subject.name : 'Questions'}</h2>
+          <p>{answered(subject)} of {mine.length} answered</p>
           <div className="grid">
-            {paper.questions.map((x, i) => (
+            {mine.map((x, i) => (
               <button
-                key={x.id} onClick={() => go(i)} aria-current={i === at ? 'step' : undefined}
-                className={[i === at && 'now', answers[x.id] && 'done', marked.has(x.id) && 'flag'].filter(Boolean).join(' ')}
+                key={x.id} onClick={() => go(subject.from + i)} aria-current={x === q ? 'step' : undefined}
+                className={[x === q && 'now', answers[x.id] && 'done', marked.has(x.id) && 'flag'].filter(Boolean).join(' ')}
                 aria-label={`Question ${i + 1}, ${answers[x.id] ? 'answered' : 'not answered'}${marked.has(x.id) ? ', marked for review' : ''}`}
               >{i + 1}</button>
             ))}
@@ -179,7 +193,7 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
       <footer>
         <button disabled={at === 0} onClick={() => go(at - 1)}>Previous</button>
         <button onClick={() => setCalculator(true)}>Calculator</button>
-        <button className="main" disabled={at === paper.questions.length - 1} onClick={() => go(at + 1)}>Next</button>
+        <button className="main" disabled={at === paper.questions.length - 1} onClick={() => go(at + 1)}>{number === mine.length && at < paper.questions.length - 1 ? `Next: ${paper.questions[at + 1].subject.name}` : 'Next'}</button>
       </footer>
 
       {calculator && !closed && <Calculator onClose={() => setCalculator(false)} />}
@@ -187,6 +201,7 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
         <Dialog title="Submit your exam?" onClose={() => !busy && setAsking(false)}>
           <p>You can’t change your answers after this.</p>
           <p className="count"><b>{done}</b> answered{done < paper.questions.length && <>, <b className="warn">{paper.questions.length - done}</b> not answered</>}{marked.size > 0 && <>, <b>{marked.size}</b> marked for review</>}</p>
+          {subjects.length > 1 && <ul className="left">{subjects.map((x) => <li key={x.id}>{x.name}<b className={answered(x) < x.to - x.from ? 'warn' : ''}>{answered(x)} of {x.to - x.from}</b></li>)}</ul>}
           {error && <Notice>{error}</Notice>}
           <div className="row"><button autoFocus disabled={busy} onClick={() => setAsking(false)}>Keep working</button><button className="stop" disabled={busy} onClick={submit}>{busy ? 'Submitting…' : 'Submit exam'}</button></div>
         </Dialog>

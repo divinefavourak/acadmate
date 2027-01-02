@@ -31,9 +31,9 @@ export function forStudent(question: PackQuestion, shuffleSeed: string | null): 
   };
 }
 
-/** Each student's own order, the same after a restart. Questions stay inside their subject. */
-export function orderFor(questions: { id: string; subjectId: string }[], shuffleSeed: string): string[] {
+/** Subject by subject. With a seed, each student gets their own order inside each one, the same after a restart. */
+export function orderFor(questions: { id: string; subjectId: string }[], shuffleSeed: string | null): string[] {
   const subjects = new Map<string, string[]>();
   for (const q of questions) subjects.set(q.subjectId, [...(subjects.get(q.subjectId) ?? []), q.id]);
-  return [...subjects].flatMap(([subjectId, list]) => shuffle(list, seeded(seedOf(`${shuffleSeed}:${subjectId}`))));
+  return [...subjects].flatMap(([subjectId, list]) => (shuffleSeed === null ? list : shuffle(list, seeded(seedOf(`${shuffleSeed}:${subjectId}`)))));
 }
