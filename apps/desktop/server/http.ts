@@ -18,6 +18,8 @@ interface Call {
   port: number;
   body: any;
   id: string;
+  /** The second part of the path that varies. */
+  item: string;
   who: Session;
   pc: Pc;
   token: string;
@@ -37,6 +39,7 @@ const ROUTES: Route[] = [
   ['POST', '/api/student/exams/:id/join', 'student', ({ school, who, id }) => school.join(who, id)],
   ['GET', '/api/student/exams/:id/state', 'student', ({ school, who, id }) => school.stateFor(who, id)],
   ['GET', '/api/student/exams/:id/paper', 'student', ({ school, who, id }) => school.paperFor(who, id)],
+  ['GET', '/api/student/exams/:id/pictures/:item', 'student', ({ school, who, id, item }) => school.pictureFor(who, id, item)],
   ['POST', '/api/student/exams/:id/answers', 'student', ({ school, who, id, body }) => school.saveAnswers(who, id, body)],
   ['POST', '/api/student/exams/:id/late', 'student', ({ school, who, id, body }) => school.sendLate(who, id, body)],
   ['POST', '/api/student/exams/:id/submit', 'student', ({ school, who, id }) => school.submit(who, id)],
@@ -106,7 +109,7 @@ async function restore({ school, backups, who, req }: Call) {
   }
 }
 
-const TABLE = ROUTES.map(([method, path, who, run]) => ({ method, who, run, match: new RegExp(`^${path.replace(':id', '([\\w-]+)')}$`) }));
+const TABLE = ROUTES.map(([method, path, who, run]) => ({ method, who, run, match: new RegExp(`^${path.replace(/:\w+/g, '([\\w-]+)')}$`) }));
 const STATUS: Record<string, number> = { 'sign-in': 401, wrong: 401, forbidden: 403, 'not-found': 404, 'no-exam': 404, 'slow-down': 429, 'too-big': 413 };
 
 /** `ui` is the folder of built screens. */
@@ -166,7 +169,7 @@ async function handle(school: School, licensing: Licensing | null, backups: Back
     const pc = { address, pcId: String(req.headers['x-pc-id'] ?? '').slice(0, 64) || address };
     // A backup is a file, and is read as it comes in.
     const body = req.method === 'POST' && route.run !== restore ? await readBody(req, route.who === 'admin' || route.who === 'staff' ? MAX_STAFF_BODY : MAX_BODY) : {};
-    return route.run({ school, licensing, backups, req, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', who: who!, pc, token });
+    return route.run({ school, licensing, backups, req, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', item: found[2] ?? '', who: who!, pc, token });
   }
   throw new EngineError('not-found', 'Not found.');
 }

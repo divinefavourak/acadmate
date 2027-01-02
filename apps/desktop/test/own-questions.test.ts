@@ -42,7 +42,11 @@ test('a teacher writes questions, and students sit them', async (t) => {
   s.school.start(made);
   const paper = (await s.call('GET', `/api/student/exams/${made}/paper`, { token, pc: 'pc-0' })).data;
   assert.deepEqual(paper.questions.map((q: any) => q.text), ['The unit of …… is', 'Line one\n\nLine two', 'Third'], 'in the order written, though the set is gone');
-  assert.deepEqual(paper.images[paper.questions[0].image], PNG);
+  const shown = (n: number, who = token) => s.call('GET', `/api/student/exams/${made}/pictures/${paper.questions[n].id}`, { token: who, pc: 'pc-0' });
+  assert.ok(!JSON.stringify(paper).includes(PNG.base64), 'pictures come one at a time');
+  assert.deepEqual((await shown(0)).data, PNG);
+  assert.equal((await shown(1)).data.code, 'no-picture');
+  assert.equal((await shown(0, await s.signIn(2))).data.code, 'not-writing', 'not before joining');
   assert.ok(!/isCorrect|"right"/.test(JSON.stringify(paper)), 'no answers are sent');
   const answers = Object.fromEntries(paper.questions.map((q: any, i: number) => [q.id, q.options[[1, 2, 1][i]].id]));
   await s.call('POST', `/api/student/exams/${made}/answers`, { token, pc: 'pc-0', body: { answers, rev: 1 } });
