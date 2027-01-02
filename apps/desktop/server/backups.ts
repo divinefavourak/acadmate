@@ -18,6 +18,8 @@ const TEMPORARY = /^\.?acadmate-[0-9a-f-]{36}\.tmp(-wal|-shm|-journal)?$/;
 
 /** The copies on this PC, and the ones in the folder the admin chose. Each has its own schedule. */
 type Place = 'inside' | 'outside';
+const RESTORE = 'restore';
+const CLOSE_MS = 10_000;
 const SAVED = { inside: 'backedUp', outside: 'backedUpOutside' } as const;
 
 export class Backups {
@@ -25,7 +27,8 @@ export class Backups {
   private readonly licensing: Licensing | null;
   /** Where the school's data is. Copies kept here survive a mistake, but not a dead PC. */
   private readonly home: string;
-  private working: Promise<void> | null = null;
+  /** What is being written now, by folder. A drive that hangs must not hold up the copies on this PC. */
+  private readonly jobs = new Map<string, Promise<void>>();
 
   constructor(school: School, licensing: Licensing | null, home: string) {
     this.school = school;
@@ -44,8 +47,8 @@ export class Backups {
       last: this.savedAt('inside'),
       lastOutside,
       late: outside !== null && lastOutside !== null && this.school.now() - lastOutside > LATE_MS,
-      working: this.working !== null,
-      problem: this.problem,
+      working: this.jobs.size > 0,
+      problem: this.problem('inside') || this.problem('outside'),
     };
   }
 
@@ -60,22 +63,29 @@ export class Backups {
     } catch {
       throw new EngineError('bad-folder', 'Acadmate can’t save there. Check that the drive is plugged in, or choose another folder.');
     }
-    // One under way is for the old folder, and must not count for this one.
-    while (this.working) await this.working.catch(() => {});
     this.school.setSetting('backupFolder', folder);
     this.school.setSetting('backedUpOutsideAt', '');
+    this.report('outside', '');
     await this.now();
   }
 
   /** Called every few minutes. Backs up when a day has passed or an exam has ended since. */
   async check(): Promise<void> {
-    if (this.working || !this.key() || this.school.examRunning()) return;
-    const due = (['inside', 'outside'] as const).filter((place) => (place === 'inside' || this.outside()) && this.due(place));
-    if (due.length) await this.run(due).catch(() => {});
+    if (this.jobs.has(RESTORE) || !this.key() || this.school.examRunning()) return;
+    for (const place of ['inside', 'outside'] as const) {
+      const folder = this.folder(place);
+      if (folder && !this.jobs.has(folder) && this.due(place)) await this.run(place, folder).catch(() => {});
+    }
   }
 
-  now(): Promise<void> {
-    return this.working ?? this.run(['inside', 'outside']);
+  /** This PC first. If that fails the drive still gets its copy, and the other way round. */
+  async now(): Promise<void> {
+    let failed: unknown = null;
+    for (const place of ['inside', 'outside'] as const) {
+      const folder = this.folder(place);
+      if (folder) await (this.jobs.get(folder) ?? this.run(place, folder)).catch((err) => { failed ??= err; });
+    }
+    if (failed) throw failed;
   }
 
   private due(place: Place): boolean {
@@ -84,41 +94,40 @@ export class Backups {
     return age < 0 || age >= DAY_MS || this.school.setting(`${SAVED[place]}Mark`) !== this.school.examMark();
   }
 
-  private run(places: Place[]): Promise<void> {
-    this.working = this.make(places)
-      .then(() => { this.problem = ''; })
+  private run(place: Place, folder: string): Promise<void> {
+    // The admin may have chosen another folder by the time this one is done.
+    const report = (text: string) => { if (this.folder(place) === folder) this.report(place, text); };
+    const job = this.make(place, folder)
+      .then(() => report(''))
       .catch((err) => {
         const said = err instanceof EngineError ? err.message : 'The backup could not be made. Check that the drive is plugged in and has space.';
-        // Not being able to right now isn't a fault to warn about on every page.
-        if (!(err instanceof EngineError && ['exam-on', 'no-licence'].includes(err.code))) this.problem = said;
         if (!(err instanceof EngineError)) console.error('backup failed', err);
+        // Not being able to right now isn't a fault to warn about on every page.
+        if (!(err instanceof EngineError && ['exam-on', 'no-licence', 'busy'].includes(err.code))) report(said);
         throw new EngineError('backup-failed', said);
       })
-      .finally(() => { this.working = null; });
-    return this.working;
+      .finally(() => { this.jobs.delete(folder); });
+    this.jobs.set(folder, job);
+    return job;
   }
 
-  private async make(places: Place[]): Promise<void> {
+  private async make(place: Place, folder: string): Promise<void> {
     const key = this.key();
     if (!key) throw new EngineError('no-licence', 'Enter your licence key first. It is what locks your backups.');
+    if (this.jobs.has(RESTORE)) throw new EngineError('busy', 'A backup is being restored. Try again in a minute.');
     if (this.school.examRunning()) throw new EngineError('exam-on', 'Wait until the exam is over, or pause it, then back up.');
     const at = this.school.now();
     const mark = this.school.examMark();
     const copy = this.temporary(this.home);
     try {
+      if (place === 'inside') await mkdir(folder, { recursive: true });
+      // Not created here: with the USB drive out, that would make a folder on some other drive.
+      else if (!(await access(folder).then(() => true, () => false))) throw new EngineError('no-drive', `Backups can't reach ${folder}. Plug the drive in, then press Back up now.`);
       const info = await this.school.copyTo(copy);
-      const details = { ...info, school: this.licensing?.view().school ?? 'School', madeAt: new Date(at).toISOString() };
-      // This PC first, so there is one even when the drive has been taken out.
-      for (const place of places) {
-        const folder = place === 'inside' ? this.inside() : this.outside();
-        if (!folder) continue;
-        if (place === 'inside') await mkdir(folder, { recursive: true });
-        // Not created here: with the USB drive out, that would make a folder on some other drive.
-        else if (!(await access(folder).then(() => true, () => false))) throw new EngineError('no-drive', `Backups can't reach ${folder}. Plug the drive in, then press Back up now.`);
-        await this.save(copy, folder, key, details, at);
-        this.school.setSetting(`${SAVED[place]}At`, String(at));
-        this.school.setSetting(`${SAVED[place]}Mark`, mark);
-      }
+      await this.save(copy, folder, key, { ...info, school: this.licensing?.view().school ?? 'School', madeAt: new Date(at).toISOString() }, at);
+      if (this.folder(place) !== folder) return;
+      this.school.setSetting(`${SAVED[place]}At`, String(at));
+      this.school.setSetting(`${SAVED[place]}Mark`, mark);
     } finally {
       await remove(copy);
     }
@@ -131,7 +140,10 @@ export class Backups {
     try {
       await writeBackup(copy, temporary, key, info);
       // Read back in full. A failing USB drive often says it has saved when it hasn't.
-      await openBackup(temporary, new Writable({ write: (_part, _how, next) => next() }), key);
+      await openBackup(temporary, new Writable({ write: (_part, _how, next) => next() }), key).catch((err) => {
+        console.error('backup could not be read back', err);
+        throw new EngineError('bad-drive', `The backup in ${folder} could not be read back after saving. Check that drive, or use another one.`);
+      });
       await rename(temporary, join(folder, name));
     } finally {
       await rm(temporary, { force: true });
@@ -148,19 +160,20 @@ export class Backups {
    */
   async restore(upload: Readable, licenceKey: string): Promise<string> {
     if (!licenceKey.trim()) throw new EngineError('bad-key', 'Enter the school’s licence key. It opens the backup.');
-    if (this.working) throw new EngineError('busy', 'A backup is being made. Try again in a minute.');
+    if (this.jobs.size) throw new EngineError('busy', 'A backup is being made. Try again in a minute.');
     if (this.school.examOn()) throw new EngineError('exam-on', 'Finish the open exam first.');
     const file = this.temporary(this.home);
     const database = this.temporary(this.home);
     let free = () => {};
-    this.working = new Promise((done) => { free = () => { this.working = null; done(); }; });
+    this.jobs.set(RESTORE, new Promise((done) => { free = () => { this.jobs.delete(RESTORE); done(); }; }));
     try {
       await pipeline(upload, createWriteStream(file, { flags: 'wx' }));
       await readInfo(file);
       await openBackup(file, database, licenceKey);
       if (this.school.examOn()) throw new EngineError('exam-on', 'Finish the open exam first.');
       await this.school.replaceWith(database, join(this.home, `replaced-${stamp(this.school.now())}.db`));
-      this.problem = '';
+      this.report('inside', '');
+      this.report('outside', '');
     } finally {
       // Windows may not let go of one of them. The next start clears it.
       await remove(file).catch(() => {});
@@ -182,7 +195,11 @@ export class Backups {
   }
 
   async finished(): Promise<void> {
-    await this.working?.catch(() => {});
+    // Not for ever: a network folder that has gone away can hang.
+    let timer: NodeJS.Timeout | undefined;
+    const enough = new Promise((done) => { timer = setTimeout(done, CLOSE_MS); });
+    await Promise.race([Promise.allSettled(this.jobs.values()), enough]);
+    clearTimeout(timer);
   }
 
   private key = (): string | null => this.school.setting('licenceKey');
@@ -191,12 +208,12 @@ export class Backups {
   private temporary = (folder: string): string => join(folder, `acadmate-${randomUUID()}.tmp`);
   private savedAt = (place: Place): number | null => Number(this.school.setting(`${SAVED[place]}At`) ?? 0) || null;
 
+  private folder = (place: Place): string | null => (place === 'inside' ? this.inside() : this.outside());
+
   /** Kept in the database, so a restart doesn't hide it. */
-  private get problem(): string {
-    return this.school.setting('backupProblem') ?? '';
-  }
-  private set problem(text: string) {
-    if (text !== this.problem) this.school.setSetting('backupProblem', text);
+  private problem = (place: Place): string => this.school.setting(`${SAVED[place]}Problem`) ?? '';
+  private report(place: Place, text: string): void {
+    if (text !== this.problem(place)) this.school.setSetting(`${SAVED[place]}Problem`, text);
   }
 }
 
