@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { screens } from './screens.ts';
 import { EngineError } from '../../core/src/index.ts';
+import type { Backups } from './backups.ts';
 import type { Licensing } from './licensing.ts';
 import { addresses } from './machine.ts';
 import type { Pc, School, Session } from './school.ts';
@@ -10,6 +11,8 @@ const MAX_BODY = 1024 * 1024;
 interface Call {
   school: School;
   licensing: Licensing | null;
+  backups: Backups | null;
+  req: IncomingMessage;
   port: number;
   body: any;
   id: string;
@@ -17,7 +20,8 @@ interface Call {
   pc: Pc;
   token: string;
 }
-type Who = 'anyone' | 'main-pc' | 'student' | 'staff' | 'admin';
+/** `admin-here` is an admin sitting at the main PC. */
+type Who = 'anyone' | 'main-pc' | 'student' | 'staff' | 'admin' | 'admin-here';
 type Route = [method: string, path: string, who: Who, run: (c: Call) => unknown];
 
 /** `:id` is an exam, except where the path says otherwise. */
@@ -50,6 +54,10 @@ const ROUTES: Route[] = [
   ['GET', '/api/licence', 'staff', ({ licensing, port }) => ({ licence: licensing?.view() ?? null, addresses: addresses().map((a) => `http://${a}:${port}`) })],
   ['POST', '/api/licence/activate', 'admin', ({ licensing, body }) => licensing?.activate(body.key)],
   ['POST', '/api/licence/update', 'admin', ({ licensing }) => licensing?.startUpdate()],
+  ['GET', '/api/backups', 'admin', ({ backups }) => backups?.view() ?? null],
+  ['POST', '/api/backups/now', 'admin', ({ backups }) => backups?.now()],
+  ['POST', '/api/backups/folder', 'admin-here', ({ backups, body }) => backups?.chooseFolder(body.folder)],
+  ['POST', '/api/restore', 'main-pc', restore],
   ['GET', '/api/staff', 'admin', ({ school }) => school.staffList()],
   ['POST', '/api/staff', 'admin', ({ school, body }) => school.addStaff(body)],
   ['POST', '/api/classes', 'admin', ({ school, body }) => ({ id: school.addClass(body.name) })],
@@ -68,11 +76,23 @@ const ROUTES: Route[] = [
   ['POST', '/api/exams/:id/submit-for', 'admin', ({ school, id, body }) => school.submitFor(id, body.studentId)],
 ];
 
+/** On a new PC anyone at it may restore. Once there is an admin, only an admin may. */
+async function restore({ school, backups, who, req }: Call) {
+  try {
+    if (!school.needsSetup() && who?.role !== 'admin') throw new EngineError('sign-in', 'Sign in as an admin first.');
+    if (!backups) throw new EngineError('not-found', 'Backups are not available here.');
+    return { notice: await backups.restore(req, String(req.headers['x-licence-key'] ?? '').slice(0, 60)) };
+  } finally {
+    // Takes the rest of a refused file, so the page gets the reason and not a broken connection.
+    req.resume();
+  }
+}
+
 const TABLE = ROUTES.map(([method, path, who, run]) => ({ method, who, run, match: new RegExp(`^${path.replace(':id', '([\\w-]+)')}$`) }));
 const STATUS: Record<string, number> = { 'sign-in': 401, wrong: 401, forbidden: 403, 'not-found': 404, 'no-exam': 404, 'slow-down': 429, 'too-big': 413 };
 
 /** `ui` is the folder of built screens. */
-export function serve(school: School, ui?: string, licensing: Licensing | null = null): Server {
+export function serve(school: School, ui?: string, licensing: Licensing | null = null, backups: Backups | null = null): Server {
   const files = ui ? screens(ui) : null;
   const ticking = setInterval(() => {
     try {
@@ -88,7 +108,7 @@ export function serve(school: School, ui?: string, licensing: Licensing | null =
     let status = 200;
     let out: unknown;
     try {
-      out = (await handle(school, licensing, req)) ?? { ok: true };
+      out = (await handle(school, licensing, backups, req)) ?? { ok: true };
     } catch (err) {
       if (err instanceof EngineError) {
         status = STATUS[err.code] ?? 409;
@@ -111,23 +131,26 @@ export function serve(school: School, ui?: string, licensing: Licensing | null =
   return server;
 }
 
-async function handle(school: School, licensing: Licensing | null, req: IncomingMessage): Promise<unknown> {
+async function handle(school: School, licensing: Licensing | null, backups: Backups | null, req: IncomingMessage): Promise<unknown> {
   const path = (req.url ?? '/').split('?')[0];
   for (const route of TABLE) {
     const found = route.method === req.method && path.match(route.match);
     if (!found) continue;
     const token = req.headers.authorization?.replace(/^Bearer /, '') ?? '';
     const who = token ? school.session(token) : null;
-    if (route.who === 'main-pc' && !isThisPc(req)) throw new EngineError('forbidden', 'Do this on the main computer.');
-    if (route.who === 'student' || route.who === 'staff' || route.who === 'admin') {
+    if ((route.who === 'main-pc' || route.who === 'admin-here') && !isThisPc(req)) throw new EngineError('forbidden', 'Do this on the main computer.');
+    if (route.who === 'student' || route.who === 'staff' || route.who === 'admin' || route.who === 'admin-here') {
       if (!who) throw new EngineError('sign-in', 'Sign in again.');
-      const allowed = route.who === 'admin' ? who.role === 'admin' : who.kind === route.who;
+      const allowed = route.who.startsWith('admin') ? who.role === 'admin' : who.kind === route.who;
       if (!allowed) throw new EngineError('forbidden', 'You are not allowed to do that.');
     }
     const address = req.socket.remoteAddress ?? 'unknown';
     const pc = { address, pcId: String(req.headers['x-pc-id'] ?? '').slice(0, 64) || address };
-    const body = req.method === 'POST' ? await readBody(req) : {};
-    return route.run({ school, licensing, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', who: who!, pc, token });
+    // A backup is a file, and is read as it comes in.
+    const body = req.method === 'POST' && route.run !== restore ? await readBody(req) : {};
+    // A restore signs everyone out, and may have finished while the body was coming in.
+    if (who && !school.session(token)) throw new EngineError('sign-in', 'Sign in again.');
+    return route.run({ school, licensing, backups, req, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', who: who!, pc, token });
   }
   throw new EngineError('not-found', 'Not found.');
 }

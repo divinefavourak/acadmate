@@ -1,5 +1,7 @@
 /** Everything the main PC does. The routes in http.ts only call this. */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { copyFileSync, renameSync } from 'node:fs';
+import { backup } from 'node:sqlite';
 import {
   EngineError, belongsTo, drawMixed, drawMock, forStudent, latestTime, mark, openPack, orderFor, room as rooms,
   type PackContents, type PackQuestion, type QuestionMeta, type Result,
@@ -60,7 +62,7 @@ export interface SchoolOptions {
 const fail = (code: string, message: string) => new EngineError(code, message);
 
 export class School {
-  private readonly db: Db;
+  private db: Db;
   private readonly packs = new Map<string, PackContents>();
   private readonly exams = new Map<string, Exam>();
   private readonly sessions = new Map<string, Session>();
@@ -71,6 +73,8 @@ export class School {
   /** Added to the clock once the real time is known. */
   private shift = 0;
   private aliveSavedAt = 0;
+  /** Goes up when a backup replaces the database. */
+  private generation = 0;
   private settingUp = false;
 
   private constructor(options: SchoolOptions) {
@@ -92,9 +96,7 @@ export class School {
   static async open(options: SchoolOptions): Promise<School> {
     const school = new School(options);
     try {
-      for (const row of school.db.prepare('SELECT data, key FROM packs').all() as { data: Uint8Array; key: Uint8Array }[]) {
-        school.keepPack(await openPack(new Uint8Array(row.data), new Uint8Array(row.key)));
-      }
+      await school.loadPacks();
       school.loadExams();
     } catch (err) {
       school.close();
@@ -105,6 +107,82 @@ export class School {
 
   close(): void {
     this.db.close();
+  }
+
+  private async loadPacks(): Promise<void> {
+    for (const row of this.db.prepare('SELECT data, key FROM packs').all() as { data: Uint8Array; key: Uint8Array }[]) {
+      this.keepPack(await openPack(new Uint8Array(row.data), new Uint8Array(row.key)));
+    }
+  }
+
+  // ─── Backups ───────────────────────────────────────────────────────────────
+
+  /** Everything except the question packs, which can be downloaded again. */
+  async copyTo(file: string): Promise<{ students: number; exams: number }> {
+    await backup(this.db, file);
+    const copy = openDb(file);
+    try {
+      copy.exec('DELETE FROM packs; PRAGMA journal_mode = DELETE; VACUUM;');
+      const count = (table: string) => (copy.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+      return { students: count('students'), exams: count('exams') };
+    } finally {
+      copy.close();
+    }
+  }
+
+  /** Swaps in a restored database. The one in use moves to `aside`. Everyone signs in again. */
+  async replaceWith(file: string, aside: string): Promise<void> {
+    const next = openDb(file);
+    try {
+      const { quick_check: state } = next.prepare('PRAGMA quick_check').get() as { quick_check: string };
+      if (state !== 'ok' || !next.prepare("SELECT 1 FROM staff WHERE role = 'admin'").get()) throw fail('bad-backup', 'This backup is damaged. Choose another one.');
+      // This PC's own licence, questions and clock are newer than the backup's.
+      const set = next.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value');
+      const keep = (this.setting('licence') ? ['licence', 'licenceKey', 'licenceStopped', 'updatedAt'] : []).concat('clockAhead');
+      for (const name of keep) set.run(name, this.setting(name) ?? '');
+      set.run('aliveAt', String(this.now()));
+      // A new PC's drives have other letters, so the folder is chosen again there.
+      for (const name of ['backupFolder', 'backedUpAt', 'backedUpOutsideAt', 'backedUpMark', 'backedUpOutsideMark', 'backedUpProblem', 'backedUpOutsideProblem']) set.run(name, this.setting(name) ?? '');
+      const add = next.prepare('INSERT OR REPLACE INTO packs VALUES (?, ?, ?, ?)');
+      for (const p of this.db.prepare('SELECT subjectId, version, data, key FROM packs').iterate() as Iterable<Record<string, any>>) add.run(p.subjectId, p.version, p.data, p.key);
+      next.exec('PRAGMA journal_mode = DELETE');
+    } finally {
+      next.close();
+    }
+    // Nothing may run between closing the old one and opening the new one, so no awaits here.
+    const { file: current } = this.options;
+    this.db.close();
+    try {
+      // Copied, not moved, so there is a school.db at every moment, even if the power goes.
+      copyFileSync(current, aside);
+      renameSync(file, current);
+    } finally {
+      this.db = openDb(current);
+    }
+    this.generation++;
+    this.sessions.clear();
+    this.exams.clear();
+    this.loadExams();
+  }
+
+  /** Takes a moment. If a backup is restored meanwhile, what was being saved belongs to the old data. */
+  private async hash(secret: string): Promise<string> {
+    const before = this.generation;
+    const hashed = await hashSecret(secret);
+    if (before !== this.generation) throw fail('restored', 'A backup was just restored, so that was not saved. Sign in and try again.');
+    return hashed;
+  }
+
+  /** Changes each time an exam ends or its results change. Not a time, because clocks get corrected. */
+  examMark(): string {
+    return this.setting('examMark') ?? '';
+  }
+  private examChanged(): void {
+    this.setSetting('examMark', randomUUID());
+  }
+
+  examRunning(): boolean {
+    return [...this.exams.values()].some((e) => e.room.phase === 'running');
   }
 
   now(): number {
@@ -178,7 +256,7 @@ export class School {
     const name = text(input.name, 'name', 120);
     if (input.role !== 'admin' && input.role !== 'teacher') throw fail('bad-role', 'Choose admin or teacher.');
     if (typeof input.password !== 'string' || input.password.length < 8) throw fail('weak-password', 'Use a password of at least 8 characters.');
-    const secret = await hashSecret(input.password);
+    const secret = await this.hash(input.password);
     unique('That username is taken.', () =>
       this.db.prepare('INSERT INTO staff VALUES (?, ?, ?, ?, ?)').run(randomUUID(), username, name, input.role, secret),
     );
@@ -224,7 +302,7 @@ export class School {
     const rows: { id: string; admissionNo: string; name: string; pin: string; secret: string }[] = [];
     for (const s of list) {
       const pin = newPin();
-      rows.push({ id: randomUUID(), admissionNo: text(s?.admissionNo, 'admission number', 40), name: text(s?.name, 'name', 120), pin, secret: await hashSecret(pin) });
+      rows.push({ id: randomUUID(), admissionNo: text(s?.admissionNo, 'admission number', 40), name: text(s?.name, 'name', 120), pin, secret: await this.hash(pin) });
     }
     const insert = this.db.prepare('INSERT INTO students VALUES (?, ?, ?, ?, ?)');
     transact(this.db, () => {
@@ -237,7 +315,8 @@ export class School {
 
   async newPinFor(studentId: string): Promise<string> {
     const pin = newPin();
-    const changed = this.db.prepare('UPDATE students SET secret = ? WHERE id = ?').run(await hashSecret(pin), studentId).changes;
+    const secret = await this.hash(pin);
+    const changed = this.db.prepare('UPDATE students SET secret = ? WHERE id = ?').run(secret, studentId).changes;
     if (!changed) throw fail('no-student', 'That student was not found.');
     return pin;
   }
@@ -256,7 +335,9 @@ export class School {
     if (!stored) throw fail('wrong', message);
     if (this.attempts.blocked(who, this.now())) throw fail('slow-down', 'Too many wrong tries. Wait one minute and try again.');
     this.attempts.add(who, this.now());
+    const before = this.generation;
     if (!(await checkSecret(typed, stored))) throw fail('wrong', message);
+    if (before !== this.generation) throw fail('wrong', 'A backup was just restored. Sign in again.');
     this.attempts.clear(who);
   }
 
@@ -398,6 +479,7 @@ export class School {
         const result = mark(exam.questions, this.answersOf(exam.id, seat.studentId).answers);
         insert.run(exam.id, seat.studentId, seat.submittedAt, seat.submittedBy, result.score, JSON.stringify(result));
       }
+      if (room.phase === 'ended' && exam.room.phase !== 'ended') this.examChanged();
     });
     exam.room = room;
   }
@@ -448,7 +530,10 @@ export class School {
   release(examId: string): void {
     const exam = this.exam(examId);
     if (exam.room.phase !== 'ended') throw fail('wrong-phase', 'Wait until the exam is over.');
-    this.db.prepare('UPDATE exams SET released = 1 WHERE id = ?').run(examId);
+    transact(this.db, () => {
+      this.db.prepare('UPDATE exams SET released = 1 WHERE id = ?').run(examId);
+      this.examChanged();
+    });
     exam.released = true;
   }
 
@@ -627,8 +712,11 @@ export class School {
     // Two PCs can both hold some. What came first stays, and the admin sees the latest arrival.
     const all = { ...Object.fromEntries(changed), ...(before ? JSON.parse(before.answers) : {}) };
     if (before && Object.keys(all).length === Object.keys(JSON.parse(before.answers)).length) return;
-    this.db.prepare('INSERT OR REPLACE INTO lateAnswers (examId, studentId, answers, arrivedAt) VALUES (?, ?, ?, ?)')
-      .run(examId, student.id, JSON.stringify(all), this.now());
+    transact(this.db, () => {
+      this.db.prepare('INSERT OR REPLACE INTO lateAnswers (examId, studentId, answers, arrivedAt) VALUES (?, ?, ?, ?)')
+        .run(examId, student.id, JSON.stringify(all), this.now());
+      this.examChanged();
+    });
   }
 
   /** Adds late answers to the script and marks it again, or leaves them out. */
@@ -646,6 +734,7 @@ export class School {
         this.db.prepare('UPDATE results SET score = ?, detail = ? WHERE examId = ? AND studentId = ?').run(result.score, JSON.stringify(result), examId, studentId);
       }
       this.db.prepare('UPDATE lateAnswers SET status = ? WHERE examId = ? AND studentId = ?').run(add ? 'added' : 'left-out', examId, studentId);
+      this.examChanged();
     });
   }
 

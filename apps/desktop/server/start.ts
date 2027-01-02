@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { join } from 'node:path';
+import { Backups } from './backups.ts';
 import { answerSearches } from './discovery.ts';
 import { serve } from './http.ts';
 import { Licensing, type LicensingOptions } from './licensing.ts';
@@ -9,6 +10,7 @@ import { School } from './school.ts';
 /** Fixed, so student PCs know where to look. The variable is for testing two at once. */
 export const PORT = Number(process.env.ACADMATE_PORT) || 4700;
 const CHECK_MS = 60 * 60_000;
+const BACKUP_CHECK_MS = 5 * 60_000;
 
 export interface Running {
   school: School;
@@ -30,7 +32,8 @@ export async function startSchool(o: { folder: string; ui: string; port?: number
   let server: Server | null = null;
   try {
     await licensing?.attach(school);
-    const http = (server = serve(school, o.ui, licensing));
+    const backups = new Backups(school, licensing, o.folder);
+    const http = (server = serve(school, o.ui, licensing, backups));
     await new Promise<void>((done, fail) => {
       http.once('error', fail);
       http.listen(port, done);
@@ -39,7 +42,9 @@ export async function startSchool(o: { folder: string; ui: string; port?: number
     const check = () => void licensing?.check().catch((err) => console.error('licence check failed', err));
     const first = setTimeout(check, 30_000);
     const checking = setInterval(check, CHECK_MS);
+    const backingUp = setInterval(() => void backups.check().catch((err) => console.error('backup check failed', err)), BACKUP_CHECK_MS);
     const stop = async () => {
+      clearInterval(backingUp);
       clearTimeout(first);
       clearInterval(checking);
       searches.close();
@@ -47,6 +52,7 @@ export async function startSchool(o: { folder: string; ui: string; port?: number
         http.close(() => done());
         http.closeAllConnections();
       });
+      await backups.finished();
       school.close();
     };
     return { school, server: http, stop };

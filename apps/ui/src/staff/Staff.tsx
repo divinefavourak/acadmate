@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { Brand, Field, Form, Notice, many, useAction, usePoll } from '../ui';
+import { AT_MAIN_PC, BackupWarning, RestoreForm, type BackupsView } from './Backups';
 import { ExamPage } from './ExamPage';
 import { NewExam } from './NewExam';
 import { LicenceWarning, SchoolPage, type MainPc } from './SchoolPage';
@@ -18,18 +19,20 @@ type View = { name: 'exams' | 'new' | 'students' | 'staff' | 'school' } | { name
 export function Staff() {
   const [me, setMe] = useState<StaffMe | null>(saved);
   const [view, setView] = useState<View>({ name: 'exams' });
+  const [message, setMessage] = useState('');
   const change = (next: StaffMe | null) => {
     if (next) sessionStorage.setItem('staff', JSON.stringify(next));
     else sessionStorage.removeItem('staff');
     setMe(next);
   };
-  if (!me) return <Door onDone={(next) => { if (next.role !== 'admin' && (view.name === 'school' || view.name === 'staff')) setView({ name: 'exams' }); change(next); }} />;
-  return <Inside key={me.token} me={me} view={view} setView={setView} out={() => change(null)} />;
+  if (!me) return <Door message={message} onRestored={setMessage} onDone={(next) => { if (next.role !== 'admin' && (view.name === 'school' || view.name === 'staff')) setView({ name: 'exams' }); setMessage(''); change(next); }} />;
+  return <Inside key={me.token} me={me} view={view} setView={setView} out={() => change(null)} onRestored={(text) => { setMessage(text); setView({ name: 'exams' }); change(null); }} />;
 }
 
-function Inside({ me, view, setView, out }: { me: StaffMe; view: View; setView: (v: View) => void; out: () => void }) {
+function Inside({ me, view, setView, out, onRestored }: { me: StaffMe; view: View; setView: (v: View) => void; out: () => void; onRestored: (message: string) => void }) {
   const pc = usePoll(() => api<MainPc>('GET', '/licence', { token: me.token }), 3000, out);
   const admin = me.role === 'admin';
+  const backups = usePoll<BackupsView | null>(() => (admin ? api('GET', '/backups', { token: me.token }) : Promise.resolve(null)), 10_000);
   const tab = (name: 'exams' | 'students' | 'staff' | 'school', label: string) => (
     <button className={view.name === name || (name === 'exams' && (view.name === 'new' || view.name === 'exam')) ? 'on' : ''} onClick={() => setView({ name })}>{label}</button>
   );
@@ -43,7 +46,8 @@ function Inside({ me, view, setView, out }: { me: StaffMe; view: View; setView: 
       </header>
       <main className="wide">
         {pc.data?.licence && <LicenceWarning licence={pc.data.licence} admin={admin} />}
-        {view.name === 'school' && admin && <SchoolPage me={me} pc={pc.data} error={pc.error} refresh={pc.refresh} />}
+        {backups.data && <BackupWarning backups={backups.data} />}
+        {view.name === 'school' && admin && <SchoolPage me={me} pc={pc.data} error={pc.error} refresh={pc.refresh} backups={backups.data} refreshBackups={backups.refresh} onRestored={onRestored} />}
         {view.name === 'exams' && <Exams me={me} onOut={out} onNew={() => setView({ name: 'new' })} onOpen={(id) => setView({ name: 'exam', id })} />}
         {view.name === 'new' && <NewExam me={me} onDone={(id) => setView({ name: 'exam', id })} onCancel={() => setView({ name: 'exams' })} />}
         {view.name === 'exam' && <ExamPage key={view.id} id={view.id} me={me} onOut={out} onBack={() => setView({ name: 'exams' })} />}
@@ -54,7 +58,9 @@ function Inside({ me, view, setView, out }: { me: StaffMe; view: View; setView: 
   );
 }
 
-function Door({ onDone }: { onDone: (me: StaffMe) => void }) {
+function Door({ message, onDone, onRestored }: { message: string; onDone: (me: StaffMe) => void; onRestored: (message: string) => void }) {
+  const [restoring, setRestoring] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const hello = usePoll(() => api<{ needsSetup: boolean }>('GET', '/hello'), 5000);
   const { busy, error, run } = useAction();
   const setup = hello.data?.needsSetup;
@@ -68,7 +74,9 @@ function Door({ onDone }: { onDone: (me: StaffMe) => void }) {
       </section>
       <section className="panel">
         {hello.error && <Notice>{hello.error}</Notice>}
-        {hello.data && (
+        {message && <Notice kind="good">{message}</Notice>}
+        {setup && restoring && <><h2>Restore a backup</h2><RestoreForm onBusy={setUploading} onRestored={(text) => { onRestored(text); setRestoring(false); hello.refresh(); }} /></>}
+        {hello.data && !(setup && restoring) && (
           <Form
             key={String(setup)} button={setup ? 'Create admin' : 'Sign in'} busy={busy} error={error}
             onSubmit={(d) => run(async () => {
@@ -85,6 +93,8 @@ function Door({ onDone }: { onDone: (me: StaffMe) => void }) {
             {setup && <Field label="Password again" name="again" type="password" required autoComplete="new-password" />}
           </Form>
         )}
+        {setup && !AT_MAIN_PC && <Notice kind="info">Set up the school, or restore a backup, on the main computer itself.</Notice>}
+        {setup && AT_MAIN_PC && <p><button className="quiet" disabled={uploading} onClick={() => setRestoring(!restoring)}>{restoring ? 'Set up a new school instead' : 'Moving from another computer? Restore a backup'}</button></p>}
         <a className="quiet" href="/">I’m a student</a>
       </section>
     </main>

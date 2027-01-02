@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { loadPrivateKey, newKeyPair, signLicence } from '../../../acadmate-api/src/modules/licences/licence-file.ts';
+import { EngineError } from '../../core/src/index.ts';
 import { answerSearches, search } from '../server/discovery.ts';
 import { Licensing, type LicensingOptions } from '../server/licensing.ts';
 import { School } from '../server/school.ts';
@@ -212,4 +213,37 @@ test('leaves nothing running when the port is taken', async (t) => {
   await assert.rejects(startSchool({ folder: dirname(at.file), ui: dirname(at.file), port: (busy.address() as AddressInfo).port, licence: 5 }), { code: 'EADDRINUSE' });
   await new Promise((done) => setImmediate(done));
   assert.equal(timers(), before);
+});
+
+test('a restored school says when its licence is still on the old computer', async (t) => {
+  const { Backups } = await import('../server/backups.ts');
+  const { createReadStream, mkdtempSync, readdirSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const home = mkdtempSync(join(tmpdir(), 'acadmate-'));
+  const s = await setUp(t);
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const old = await s.open();
+  await old.school.setUp({ username: 'head', name: 'Head', password: 'correct horse' });
+  await old.licensing.activate('GOOD');
+  await old.licensing.finished();
+  await new Backups(old.school, old.licensing, home).now();
+  const made = join(home, 'backups', readdirSync(join(home, 'backups'))[0]);
+  s.close();
+
+  const next = await s.open({ machineId: 'b'.repeat(40) });
+  const backups = new Backups(next.school, next.licensing, home);
+  s.online.refuse = { status: 409, error: 'LICENCE_IN_USE', message: 'This licence is on another computer.' };
+  assert.equal(await backups.restore(createReadStream(made), 'GOOD'), 'This licence is on another computer.');
+  assert.equal(next.school.needsSetup(), false, 'the data is back all the same');
+  assert.equal(next.licensing.licensed(), false);
+  s.online.refuse = null;
+  assert.equal(await backups.restore(createReadStream(made), 'GOOD'), '');
+  await next.licensing.finished();
+  assert.equal(next.licensing.status(), 'active');
+
+  // A paused exam in the backup stops the questions from downloading.
+  next.school.packVersions = () => new Map();
+  next.licensing.startUpdate = () => { throw new EngineError('exam-on', 'Wait until the exam is over, then update.'); };
+  assert.match(await backups.restore(createReadStream(made), 'GOOD'), /Wait until the exam is over/);
 });

@@ -1,5 +1,6 @@
 import { api } from '../api';
 import { Field, Form, Notice, many, useAction, usePoll } from '../ui';
+import { BackupsPanel, type BackupsView } from './Backups';
 import type { StaffMe } from './Staff';
 
 export interface LicenceView {
@@ -33,7 +34,9 @@ export function LicenceWarning({ licence, admin }: { licence: LicenceView; admin
   return <Notice kind={status === 'none' || status === 'grace' ? 'info' : 'bad'}>{text}</Notice>;
 }
 
-export function SchoolPage({ me, pc, error, refresh }: { me: StaffMe; pc: MainPc | null; error: string; refresh: () => void }) {
+export function SchoolPage({ me, pc, error, refresh, backups, refreshBackups, onRestored }: {
+  me: StaffMe; pc: MainPc | null; error: string; refresh: () => void; backups: BackupsView | null; refreshBackups: () => void; onRestored: (message: string) => void;
+}) {
   const action = useAction();
   const subjects = usePoll(() => api<{ id: string; name: string; questions: number }[]>('GET', '/subjects', { token: me.token }), 5000);
   if (!pc) return error ? <Notice>{error}</Notice> : <p className="lead">One moment…</p>;
@@ -69,6 +72,7 @@ export function SchoolPage({ me, pc, error, refresh }: { me: StaffMe; pc: MainPc
               </Form>
             </section>
           )}
+          {backups && <BackupsPanel me={me} backups={backups} refresh={refreshBackups} onRestored={onRestored} />}
           <section className="panel">
             <h2>Student computers</h2>
             <p>Open Acadmate on each one and choose <b>Student computer</b>. It finds this computer by itself.</p>

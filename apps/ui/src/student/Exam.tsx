@@ -7,7 +7,7 @@ import { answersKey, sendLate, useAnswers } from './answers';
 import { Calculator } from './Calculator';
 import { Result, type Me } from './Student';
 
-declare global { interface Window { acadmatePc?: { lock: (on: boolean) => void } } }
+declare global { interface Window { acadmatePc?: { lock: (on: boolean) => void; pickFolder?: () => Promise<string> } } }
 
 interface State { title: string; questions: number; minutes: number; phase: string; waiting: boolean; submitted: boolean; thisPc: boolean; handovers: number; late: 'waiting' | 'added' | 'left-out' | null; timeLeft: number | null }
 interface Question { id: string; text: string; image: string | null; subject: { id: string; name: string }; options: { id: string; label: string; text: string }[] }
