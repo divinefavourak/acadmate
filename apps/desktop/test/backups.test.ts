@@ -227,11 +227,12 @@ test('a drive that hangs holds up only its own copies, and another can be chosen
   await s.backups.chooseFolder(s.usb);
   const inner = s.backups as any;
   const save = inner.save;
-  let letGo = () => {};
+  let letGo: (() => void) | undefined;
   inner.save = (copy: string, to: string, ...rest: unknown[]) => (to === s.usb ? new Promise<void>((done) => { letGo = done; }) : save.call(s.backups, copy, to, ...rest));
   s.time.now += DAY;
   const stuck = s.backups.check();
-  while (s.files(join(s.home, 'backups')).length < 2 || s.backups.view().last !== s.time.now) await new Promise((r) => setTimeout(r, 5));
+  // Once it reaches the drive, this PC's copy is completely done.
+  while (!letGo) await new Promise((r) => setTimeout(r, 5));
   s.time.now += DAY;
   await s.backups.check();
   assert.equal(s.files(join(s.home, 'backups')).length, 3, 'this PC still gets its daily copy');
@@ -239,7 +240,7 @@ test('a drive that hangs holds up only its own copies, and another can be chosen
   await s.backups.chooseFolder(other);
   const saved = s.backups.view().lastOutside;
   s.time.now += MIN;
-  letGo();
+  letGo!();
   await stuck;
   assert.equal(s.files(other).length, 1);
   assert.equal(s.backups.view().lastOutside, saved, 'the old drive does not count for the new one');
@@ -250,6 +251,15 @@ test('a copy that can’t be read back blames the drive, not the key', async (t)
   await s.backups.chooseFolder(s.usb);
   (s.backups as any).key = () => { let n = 0; return { toString: () => `${n++}`, replace: () => `${n++}`, toUpperCase: () => `${n++}`, trim: () => `${n++}` }; };
   await assert.rejects(s.backups.now(), /could not be read back/);
+});
+
+test('a backup whose first line was changed is called damaged', async (t) => {
+  const s = await setUp(t);
+  await s.backups.chooseFolder(s.usb);
+  const made = join(s.usb, s.files(s.usb)[0]);
+  const text = readFileSync(made, 'latin1').replace(/"iv":"[^"]*"/, '"iv":""');
+  writeFileSync(made, text, 'latin1');
+  await assert.rejects(s.backups.restore(createReadStream(made), KEY), { code: 'wrong-key', message: /or the file is damaged/ });
 });
 
 test('people being added during a restore are not put in the restored school', async (t) => {
