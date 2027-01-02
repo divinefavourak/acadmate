@@ -92,7 +92,7 @@ const ROUTES: Route[] = [
   ['POST', '/api/classes/:id/students', 'admin', ({ school, id, body }) => school.addStudents(id, body.students)],
   ['POST', '/api/students/import', 'admin', ({ school, body }) => school.importStudents(body.students, body.check === true)],
   ['POST', '/api/students/:id/pin', 'admin', async ({ school, id }) => ({ pin: await school.newPinFor(id) })],
-  ['POST', '/api/exams/:id/open', 'admin', ({ school, id }) => school.openSignIn(id)],
+  ['POST', '/api/exams/:id/open', 'admin', ({ school, updates, id }) => { updates?.mustNotBeInstalling(); school.openSignIn(id); }],
   ['POST', '/api/exams/:id/start', 'admin', ({ school, id }) => school.start(id)],
   ['POST', '/api/exams/:id/pause', 'admin', ({ school, id }) => school.pause(id)],
   ['POST', '/api/exams/:id/resume', 'admin', ({ school, id }) => school.resume(id)],
