@@ -4,6 +4,7 @@ import { categoryLabel, type BlogCategory } from "@/app/blog/categories";
 import { HUB_PATH, aboutCount, capitalise, subjectPath, yearRange, type HubData } from "@/lib/pastQuestions";
 import { PlayHero, type DemoQuestion } from "./PlayHero";
 import { CountdownTag, JambCountdown, type JambDate } from "./JambCountdown";
+import { AppTeaser } from "./AppTeaser";
 import { BookShelf } from "./BookShelf";
 import { ScrollProgress } from "./ScrollProgress";
 import { Object3D, StageProvider } from "@/app/components/three/StageProvider";
@@ -92,13 +93,21 @@ export default function HomeLandingContent({
 
       {jamb && <JambCountdown {...jamb} className={WRAP} />}
 
+      <AppTeaser
+        wrap={WRAP}
+        heading={H2}
+        above={jamb ? "#dcefff" : "var(--color-brand-600)"}
+        whatsappUrl={WHATSAPP_URL}
+        updatesUrl={WHATSAPP_UPDATES_GROUP_URL}
+      />
+
       {/* ── PAPERS ── */}
       {books.length > 0 && (
         <section
           data-ink="#0d1d2f"
           aria-labelledby="papers-heading"
           className="perforated relative overflow-hidden bg-mint-400 pb-20 pt-24 text-navy-900 md:pb-28 md:pt-36"
-          style={{ "--above": jamb ? "#dcefff" : "var(--color-brand-600)" } as React.CSSProperties}
+          style={{ "--above": "var(--color-navy-900)" } as React.CSSProperties}
         >
           <div className={WRAP}>
             <h2 id="papers-heading" className={H2}>
