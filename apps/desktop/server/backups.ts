@@ -1,7 +1,7 @@
 /** Backs the school up each day and after each exam, and brings a backup back. */
 import { randomUUID } from 'node:crypto';
 import { constants, createWriteStream, readdirSync, rmSync } from 'node:fs';
-import { access, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { access, mkdir, readdir, realpath, rename, rm } from 'node:fs/promises';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { Writable, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -56,13 +56,18 @@ export class Backups {
   async chooseFolder(typed: unknown): Promise<void> {
     if (typeof typed !== 'string' || !isAbsolute(typed.trim())) throw new EngineError('bad-folder', 'Choose a folder, such as E:\\Backups.');
     const folder = resolve(typed.trim());
-    if (folder === resolve(this.home) || folder === resolve(this.inside())) throw new EngineError('bad-folder', 'Choose a folder on a USB drive or another computer. This one is already used.');
+    let used = false;
     try {
       await mkdir(folder, { recursive: true });
       await access(folder, constants.W_OK);
+      // The same place under another name, such as a shortcut to it.
+      await mkdir(this.inside(), { recursive: true });
+      const real = await realpath(folder);
+      used = real === (await realpath(this.inside())) || real === (await realpath(this.home));
     } catch {
       throw new EngineError('bad-folder', 'Acadmate can’t save there. Check that the drive is plugged in, or choose another folder.');
     }
+    if (used) throw new EngineError('bad-folder', 'Choose a folder on a USB drive or another computer. This one is already used.');
     this.school.setSetting('backupFolder', folder);
     this.school.setSetting('backedUpOutsideAt', '');
     this.report('outside', '');

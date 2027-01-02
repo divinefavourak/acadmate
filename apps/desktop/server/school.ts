@@ -530,8 +530,10 @@ export class School {
   release(examId: string): void {
     const exam = this.exam(examId);
     if (exam.room.phase !== 'ended') throw fail('wrong-phase', 'Wait until the exam is over.');
-    this.db.prepare('UPDATE exams SET released = 1 WHERE id = ?').run(examId);
-    this.examChanged();
+    transact(this.db, () => {
+      this.db.prepare('UPDATE exams SET released = 1 WHERE id = ?').run(examId);
+      this.examChanged();
+    });
     exam.released = true;
   }
 
@@ -710,9 +712,11 @@ export class School {
     // Two PCs can both hold some. What came first stays, and the admin sees the latest arrival.
     const all = { ...Object.fromEntries(changed), ...(before ? JSON.parse(before.answers) : {}) };
     if (before && Object.keys(all).length === Object.keys(JSON.parse(before.answers)).length) return;
-    this.db.prepare('INSERT OR REPLACE INTO lateAnswers (examId, studentId, answers, arrivedAt) VALUES (?, ?, ?, ?)')
-      .run(examId, student.id, JSON.stringify(all), this.now());
-    this.examChanged();
+    transact(this.db, () => {
+      this.db.prepare('INSERT OR REPLACE INTO lateAnswers (examId, studentId, answers, arrivedAt) VALUES (?, ?, ?, ?)')
+        .run(examId, student.id, JSON.stringify(all), this.now());
+      this.examChanged();
+    });
   }
 
   /** Adds late answers to the script and marks it again, or leaves them out. */
