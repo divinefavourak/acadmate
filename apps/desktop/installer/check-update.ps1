@@ -58,11 +58,6 @@ Send Post '/updates/install' @{} $token | Out-Null
 WaitFor 'the new version to be installed' 120 { (Get-Item $exe).VersionInfo.ProductVersion -like "$version*" }
 WaitFor 'the new version to open' 60 { (Send Get '/hello').app -eq 'acadmate' }
 if ((Send Get '/hello').needsSetup) { throw 'The school was lost in the update' }
-if (!(Send Post '/staff/sign-in' @{ username = 'check'; password = $pw }).token) { throw 'The admin cannot sign in after the update' }
-
-Get-Process Acadmate -ErrorAction SilentlyContinue | Stop-Process -Force
-Stop-Process $web -Force
-Write-Host "Version 0.0.1 updated itself to $version and kept the school."
 
 # Old computers open the exam in Chrome. This machine has Chrome, so it can try the shortcut.
 $file = "$work\Acadmate-Exam-Shortcut.cmd"
@@ -73,3 +68,9 @@ if (-not (Test-Path $link)) { throw 'The shortcut for old computers was not made
 Start-Process $link
 WaitFor 'Chrome to open the exam full screen' 60 { Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match '--kiosk http://[\w.-]+:4700/' -and $_.CommandLine -match 'Acadmate Exam\\Chrome' } }
 Write-Host 'The shortcut for old computers opens the exam in Chrome.'
+
+if (!(Send Post '/staff/sign-in' @{ username = 'check'; password = $pw }).token) { throw 'The admin cannot sign in after the update' }
+
+Get-Process Acadmate -ErrorAction SilentlyContinue | Stop-Process -Force
+Stop-Process $web -Force
+Write-Host "Version 0.0.1 updated itself to $version and kept the school."
