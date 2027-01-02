@@ -2,7 +2,7 @@ const SCHOOL_MESSAGE = "Hello Acadmate, I’d like the PC app for our school’s
 
 /**
  * Announces the Android and PC apps. When they can be downloaded, swap "coming
- * soon" for the download links. The video waits for a tap, to save data.
+ * soon" for the download links.
  */
 export function AppTeaser({ wrap, heading, above, whatsappUrl, updatesUrl }: { wrap: string; heading: string; above: string; whatsappUrl: string; updatesUrl: string }) {
   return (
@@ -13,42 +13,28 @@ export function AppTeaser({ wrap, heading, above, whatsappUrl, updatesUrl }: { w
       className="perforated relative overflow-hidden bg-navy-900 py-24 text-white md:py-32"
       style={{ "--above": above } as React.CSSProperties}
     >
-      <div className={`${wrap} grid items-center gap-12 lg:grid-cols-[1fr_1.25fr] lg:gap-14`}>
-        <div>
-          <p className="inline-block rounded-xl bg-[#feb12c] px-4 py-1.5 text-lg font-bold text-navy-900">Coming soon</p>
-          <h2 id="app-heading" className={`mt-7 ${heading} lg:text-[clamp(3.5rem,5.2vw,5rem)]`}>
-            Acadmate is coming to Android and PC.
-          </h2>
-          <p className="mt-7 max-w-md text-xl leading-snug text-slate-300">
-            No data? No wahala. Download your subjects once, then practise and sit full JAMB mocks offline. Schools can run one
-            exam for the whole computer room.
-          </p>
-          <div className="mt-9 flex flex-col items-start gap-x-6 gap-y-4 sm:flex-row sm:flex-wrap sm:items-center">
-            <a href={updatesUrl} target="_blank" rel="noopener noreferrer" className="keycap [--focus:white]">
-              Tell me when it’s out
-            </a>
-            <a
-              href={`${whatsappUrl}?text=${encodeURIComponent(SCHOOL_MESSAGE)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="py-2 text-lg font-bold underline decoration-2 underline-offset-[6px]"
-            >
-              Ask about it for a school
-            </a>
-          </div>
+      <div className={wrap}>
+        <p className="inline-block rounded-xl bg-[#feb12c] px-4 py-1.5 text-lg font-bold text-navy-900">Coming soon</p>
+        <h2 id="app-heading" className={`mt-7 ${heading} max-w-5xl`}>
+          Acadmate is coming to Android and PC.
+        </h2>
+        <p className="mt-7 max-w-2xl text-xl leading-snug text-slate-300">
+          No data? No wahala. Download your subjects once, then practise and sit full JAMB mocks offline. Schools can run one
+          exam for the whole computer room.
+        </p>
+        <div className="mt-9 flex flex-col items-start gap-x-6 gap-y-4 sm:flex-row sm:flex-wrap sm:items-center">
+          <a href={updatesUrl} target="_blank" rel="noopener noreferrer" className="keycap [--focus:white]">
+            Tell me when it’s out
+          </a>
+          <a
+            href={`${whatsappUrl}?text=${encodeURIComponent(SCHOOL_MESSAGE)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="py-2 text-lg font-bold underline decoration-2 underline-offset-[6px]"
+          >
+            Ask about it for a school
+          </a>
         </div>
-        <video
-          controls
-          playsInline
-          preload="none"
-          width={1280}
-          height={720}
-          poster="/video/apps.webp"
-          aria-label="A 28-second video with music. Acadmate is coming to Android and PC: practise offline, sit full JAMB mocks, know what to read next. For schools too: one Start, and the whole room begins."
-          className="aspect-video h-auto w-full rounded-2xl bg-navy-950"
-        >
-          <source src="/media/apps.mp4" type="video/mp4" />
-        </video>
       </div>
     </section>
   );
