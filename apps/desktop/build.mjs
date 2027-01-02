@@ -7,8 +7,8 @@ const env = process.env;
 const api = env.ACADMATE_API || 'https://api.acadmate.com.ng/api';
 const key = env.ACADMATE_LICENCE_PUBLIC_KEY || 'MCowBQYDK2VwAyEAhzPolpyb3d19hS59c5FNPo8jNX1gb2Jh/MeAS9V6buQ=';
 const releases = env.ACADMATE_RELEASES || 'https://acadmate.com.ng/app/windows.txt';
-// Made by "node release.mjs key". Without it the app never looks for updates.
-const releaseKey = env.ACADMATE_RELEASE_PUBLIC_KEY || '';
+// Made by "node release.mjs key". This is the public half, so it is not a secret.
+const releaseKey = env.ACADMATE_RELEASE_PUBLIC_KEY || 'MCowBQYDK2VwAyEAk3E7aABr89zKA6fgUM4rzLbgsLsg9Bj0TrTop74IC0E=';
 
 if (!existsSync('../ui/dist/index.html')) throw new Error('Run "npm run build" in apps/ui first.');
 rmSync('dist', { recursive: true, force: true });
