@@ -1,5 +1,6 @@
 /** The Windows app. One install does every job: a school's main PC, its student PCs, or a student's own PC. */
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, net, powerSaveBlocker, sessi
 import { EngineError } from '../../core/src/index.ts';
 import { search } from '../server/discovery.ts';
 import { machineId } from '../server/machine.ts';
-import { OWN_PORT, startOwn, type RunningOwn } from '../server/own.ts';
+import { KEY_COOKIE, OWN_PORT, startOwn, type RunningOwn } from '../server/own.ts';
 import { PORT, startSchool, type Running } from '../server/start.ts';
 import { API, FOLDER, LICENCE_KEY, RELEASES, RELEASE_KEY, readConfig, saveConfig, tidyServer, type Config } from './config.ts';
 
@@ -27,6 +28,7 @@ let locked = false;
 let leaving = false;
 /** Goes up with each choice on the start page, so a slow answer to an old one is ignored. */
 let choice = 0;
+let starting = false;
 let refocus: NodeJS.Timeout | undefined;
 
 // Each Windows account would otherwise start its own, and the second can't have the port.
@@ -80,8 +82,11 @@ async function startMain(): Promise<void> {
 /** Kept in this Windows account, so brothers and sisters sharing a PC each have their own. */
 async function startMine(): Promise<void> {
   if (own) return;
+  const key = randomBytes(32).toString('hex');
   try {
+    await session.defaultSession.cookies.set({ url: OWN, name: KEY_COOKIE, value: key, httpOnly: true, sameSite: 'strict' });
     own = await startOwn({
+      key,
       folder: join(app.getPath('userData'), 'practice'),
       ui: join(HERE, 'ui'),
       engine: { api: API, publicKey: LICENCE_KEY, deviceName: hostname(), appVersion: app.getVersion(), fetch: net.fetch as typeof fetch },
@@ -192,29 +197,35 @@ ipcMain.handle('search', (event) => {
   fromStart(event);
   return search();
 });
-ipcMain.handle('be-main', async (event) => {
-  fromStart(event);
-  choice++;
+async function become(mode: 'main' | 'own'): Promise<string> {
+  if (starting) return 'Acadmate is still starting. Wait a moment.';
+  const mine = ++choice;
+  starting = true;
   try {
-    await startMain();
+    await (mode === 'main' ? startMain() : startMine());
+    if (mine !== choice) {
+      // They chose something else meanwhile.
+      const was = running ?? own;
+      running = own = null;
+      await was?.stop();
+      return '';
+    }
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
+  } finally {
+    starting = false;
   }
-  saveConfig({ mode: 'main', server: null });
-  await window?.loadURL(`${MAIN}/staff`);
+  saveConfig({ mode, server: null });
+  await window?.loadURL(mode === 'main' ? `${MAIN}/staff` : `${OWN}/own`);
   return '';
+}
+ipcMain.handle('be-main', (event) => {
+  fromStart(event);
+  return become('main');
 });
-ipcMain.handle('be-own', async (event) => {
+ipcMain.handle('be-own', (event) => {
   fromStart(event);
-  choice++;
-  try {
-    await startMine();
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-  saveConfig({ mode: 'own', server: null });
-  await window?.loadURL(`${OWN}/own`);
-  return '';
+  return become('own');
 });
 ipcMain.handle('be-student', async (event, typed: unknown) => {
   fromStart(event);

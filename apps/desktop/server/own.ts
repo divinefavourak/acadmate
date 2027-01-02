@@ -1,4 +1,5 @@
 /** A student's own PC: the practice engine, its database, and the door the screens use. */
+import { timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { join } from 'node:path';
@@ -47,8 +48,8 @@ export function sqliteStore(file: string): PersonalStore & { close: () => void }
 
 export interface RunningOwn { engine: Personal; server: Server; stop: () => Promise<void> }
 
-/** Only this PC can reach it. */
-export async function startOwn(o: { folder: string; ui: string; port?: number; engine: Omit<PersonalOptions, 'store' | 'platform'>; updates?: UpdatesOptions | null }): Promise<RunningOwn> {
+/** Only this PC can reach it, and with a `key` only the window that holds it: another Windows account here could otherwise open this student's work in a browser. */
+export async function startOwn(o: { folder: string; ui: string; port?: number; key?: string; engine: Omit<PersonalOptions, 'store' | 'platform'>; updates?: UpdatesOptions | null }): Promise<RunningOwn> {
   mkdirSync(o.folder, { recursive: true });
   const store = sqliteStore(join(o.folder, 'practice.db'));
   let engine: Personal;
@@ -69,6 +70,7 @@ export async function startOwn(o: { folder: string; ui: string; port?: number; e
     if (!/^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host ?? '')) return void res.writeHead(403).end();
     const path = (req.url ?? '/').split('?')[0];
     if (!path.startsWith('/api/')) return files(req, res);
+    if (o.key && !sameKey(req.headers.cookie, o.key)) return void res.writeHead(403).end();
     let status = 200;
     let out: unknown;
     try {
@@ -112,6 +114,12 @@ export async function startOwn(o: { folder: string; ui: string; port?: number; e
       store.close();
     },
   };
+}
+
+export const KEY_COOKIE = 'acadmate-own';
+function sameKey(cookies: string | undefined, key: string): boolean {
+  const sent = (cookies ?? '').split(/;\s*/).find((c) => c.startsWith(`${KEY_COOKIE}=`))?.slice(KEY_COOKIE.length + 1) ?? '';
+  return sent.length === key.length && timingSafeEqual(Buffer.from(sent), Buffer.from(key));
 }
 
 function update(updates: Updates | null, what: string): unknown {

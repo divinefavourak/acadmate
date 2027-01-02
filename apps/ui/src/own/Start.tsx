@@ -21,7 +21,8 @@ export function Start({ view: v, onStarted }: { view: OwnView; onStarted: (id: s
   const [topicId, setTopic] = useState('');
   const [year, setYear] = useState('');
   const [count, setCount] = useState(20);
-  const questions = ready.find((s) => s.id === subjectId)?.questions;
+  // An update can change the topics without changing how many questions there are.
+  const packId = ready.find((s) => s.id === subjectId)?.packId;
   useEffect(() => {
     let stop = false;
     setChoices(null);
@@ -30,7 +31,7 @@ export function Start({ view: v, onStarted }: { view: OwnView; onStarted: (id: s
     setYear('');
     api<SubjectChoices>('GET', `/own/subject/${subjectId}`).then((c) => !stop && setChoices(c), (err) => !stop && setTrouble(messageOf(err)));
     return () => { stop = true; };
-  }, [subjectId, questions]);
+  }, [subjectId, packId]);
   const from = choices?.exams.find((e) => e.exam === exam) ?? choices?.exams[0];
   const chosen = three.filter((id) => others.some((s) => s.id === id));
   const start = () => run(async () => {

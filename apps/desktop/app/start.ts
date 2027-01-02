@@ -58,9 +58,10 @@ async function connect(server: string): Promise<void> {
 
 for (const [id, be] of [['main', acadmatePc.beMain], ['own', acadmatePc.beOwn]] as const) {
   get(id).onclick = async () => {
-    get<HTMLButtonElement>(id).disabled = true;
+    const all = ['main', 'own', 'student'].map((x) => get<HTMLButtonElement>(x));
+    for (const button of all) button.disabled = true;
     problem(await be());
-    get<HTMLButtonElement>(id).disabled = false;
+    for (const button of all) button.disabled = false;
   };
 }
 get('student').onclick = () => { problem(''); void look(null); };

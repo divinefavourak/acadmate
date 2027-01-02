@@ -17,6 +17,8 @@ const BIGGEST_PACK = 300 * 1024 * 1024;
 /** The app asks for the time left every 2 seconds. A longer gap means it was closed or asleep, which costs nothing. */
 const LONGEST_GAP = 90_000;
 const SAVE_TIME_MS = 10_000;
+/** How long an answer picked before the time ran out may take to arrive. */
+const LATE_MS = 60_000;
 const SEEN_EVERY_MS = 10 * 60_000;
 const ENGLISH = 'ENG';
 /** Too few questions say nothing about a topic. */
@@ -101,6 +103,10 @@ export class Personal {
   /** Papers being written, so a question isn't read from the disk each time. */
   private readonly open = new Map<string, { attempt: Attempt; lookedAt: number; savedUsed: number }>();
   private closed = false;
+  /** Papers handed in when the time ran out, and when. An answer picked just before may still be on its way. */
+  private readonly timedOut = new Map<string, number>();
+  /** The last thing asked of each paper. One at a time, so an answer can't slip in while it is being marked. */
+  private readonly turns = new Map<string, Promise<unknown>>();
 
   private constructor(options: PersonalOptions) {
     this.o = options;
@@ -195,33 +201,30 @@ export class Personal {
   /** A fresh pass and the list of subjects. */
   private async refresh(): Promise<void> {
     if (!this.token) throw fail('not-linked', 'Link this app to your account first.');
-    try {
-      const headers = { 'x-device': this.token };
-      const { pass: file } = await this.ask<{ pass: string }>('/app/pass', { headers });
-      const pass = await readPass(String(file), this.o.publicKey);
-      if (!pass) throw fail('bad-pass', 'Your account could not be checked. Update the app and try again.');
-      // Signed just now, so it is the right time.
-      const now = Date.parse(pass.issuedAt);
-      const wrongBy = now - this.clock();
-      this.shift = Math.abs(wrongBy) < 60_000 ? 0 : wrongBy;
-      await this.save('shift', String(this.shift));
-      this.seenTick = this.ticks();
-      await this.save('seenAt', String((this.seenAt = now)));
-      await this.save('pass', file);
-      this.pass = pass;
-      const { kind, packs } = await this.ask<Manifest>('/app/packs', { headers });
-      this.manifest = { kind, packs };
-      await this.save('manifest', JSON.stringify(this.manifest));
-      this.checkedAt = this.clock();
-    } catch (err) {
-      if (err instanceof EngineError && err.code === 'DEVICE_REMOVED') {
-        // Their work stays, and comes back if the same student links again.
-        await this.save('token', (this.token = ''));
-        await this.save('pass', '');
-        this.pass = null;
-      }
-      throw err;
-    }
+    const headers = { 'x-device': this.token };
+    const { pass: file } = await this.ask<{ pass: string }>('/app/pass', { headers });
+    const pass = await readPass(String(file), this.o.publicKey);
+    if (!pass) throw fail('bad-pass', 'Your account could not be checked. Update the app and try again.');
+    // Signed just now, so it is the right time.
+    const now = Date.parse(pass.issuedAt);
+    const wrongBy = now - this.clock();
+    this.shift = Math.abs(wrongBy) < 60_000 ? 0 : wrongBy;
+    await this.save('shift', String(this.shift));
+    this.seenTick = this.ticks();
+    await this.save('seenAt', String((this.seenAt = now)));
+    await this.save('pass', file);
+    this.pass = pass;
+    const { kind, packs } = await this.ask<Manifest>('/app/packs', { headers });
+    this.manifest = { kind, packs };
+    await this.save('manifest', JSON.stringify(this.manifest));
+    this.checkedAt = this.clock();
+  }
+
+  /** The website no longer knows this device. The student's work stays, and comes back if they link again. */
+  private async unlink(): Promise<void> {
+    await this.save('token', (this.token = ''));
+    await this.save('pass', '');
+    this.pass = null;
   }
 
   /** Once a day, without a word when there is no internet. */
@@ -260,6 +263,10 @@ export class Personal {
     if (this.job) return;
     this.problem = '';
     this.job = this.update()
+      .catch(async (err) => {
+        if (err instanceof EngineError && err.code === 'DEVICE_REMOVED') await this.unlink();
+        throw err;
+      })
       .catch((err) => {
         if (!(err instanceof EngineError)) console.error('subjects could not be updated', err);
         this.problem = messageOf(err);
@@ -330,7 +337,7 @@ export class Personal {
       link: this.link && { code: this.link.code },
       subjects: (this.manifest?.packs ?? []).map((p) => ({
         id: p.subject.id, name: p.subject.name, english: p.subject.code === ENGLISH, questions: p.questions, size: p.size,
-        ready: this.usable(p.subject.id), wanted: this.wanted.has(p.subject.id), newer: this.packs.has(p.subject.id) && this.packs.get(p.subject.id)!.packId !== p.id,
+        ready: this.usable(p.subject.id), wanted: this.wanted.has(p.subject.id), packId: this.packs.get(p.subject.id)?.packId ?? null, newer: this.packs.has(p.subject.id) && this.packs.get(p.subject.id)!.packId !== p.id,
       })),
       updating: this.job !== null,
       progress: this.progress,
@@ -380,6 +387,8 @@ export class Personal {
       const chosen = Array.isArray(input.subjectIds) ? input.subjectIds.map(String) : [];
       if (!english || !this.usable(english)) throw fail('no-subject', 'A JAMB mock needs Use of English. Download it first.');
       from = [english, ...chosen].map((id) => this.bank(id));
+      // Just after paying, the Free plan's few questions are still here until the full set downloads.
+      if ([english, ...chosen].some((id) => this.packs.get(id)!.kind !== 'FULL')) throw fail('samples', 'Your full subjects haven’t downloaded yet. Press Update subjects, then start the mock.');
       drawn = drawMock({ englishId: english, subjectIds: chosen }, metaOf(from));
       title = 'JAMB mock';
     } else if (kind === 'timed' || kind === 'study') {
@@ -421,6 +430,7 @@ export class Personal {
       if (attempt.submittedAt === null) this.open.set(id, held);
     }
     const { attempt } = held;
+    if (attempt.userId !== this.pass?.userId) throw fail('no-exam', 'That paper was not found.');
     if (attempt.submittedAt !== null) return attempt;
     const now = this.ticks();
     const gap = now - held.lookedAt;
@@ -429,6 +439,7 @@ export class Personal {
     if (attempt.limitMs !== null && attempt.usedMs >= attempt.limitMs) {
       attempt.usedMs = attempt.limitMs;
       await this.finish(attempt);
+      this.timedOut.set(id, now);
     } else if (attempt.usedMs - held.savedUsed >= SAVE_TIME_MS) {
       held.savedUsed = attempt.usedMs;
       await this.o.store.saveAttempt(attempt);
@@ -440,9 +451,10 @@ export class Personal {
     if (attempt.submittedAt !== null) return;
     const counted = countedIn(attempt);
     if (!counted.length) throw fail('nothing-yet', 'Answer a question first.');
-    attempt.submittedAt = this.now();
-    attempt.result = mark(counted, attempt.answers);
-    await this.o.store.saveAttempt(attempt);
+    const over = { submittedAt: this.now(), result: mark(counted, attempt.answers) };
+    // Saved first. If that fails, it is still open and can be handed in again.
+    await this.o.store.saveAttempt({ ...attempt, ...over });
+    Object.assign(attempt, over);
     this.open.delete(attempt.id);
   }
 
@@ -450,6 +462,11 @@ export class Personal {
     const attempt = await this.attempt(id);
     if (attempt.submittedAt !== null) throw fail('not-writing', 'This paper is finished.');
     return attempt;
+  }
+
+  /** A timed paper already open may be finished. Opening one, or studying on, needs the account checked. */
+  private current(): void {
+    if (this.status() === 'go-online') throw fail('go-online', 'Connect to the internet to keep practising. The app checks your account every 30 days.');
   }
 
   /** The same answer a school's main PC gives, so the same exam screen works here. */
@@ -464,6 +481,7 @@ export class Personal {
   /** Nothing here says which option is right. */
   private async paper(id: string) {
     const a = await this.writing(id);
+    this.current();
     const byId = new Map(a.paper.map((q) => [q.id, q]));
     const order = orderFor(a.paper.map((q) => ({ id: q.id, subjectId: q.subject.id })), null);
     const shown = order.map((q) => ({ ...forStudent(byId.get(q)!, a.id), subject: byId.get(q)!.subject }));
@@ -477,14 +495,16 @@ export class Personal {
   }
 
   private async answer(id: string, input: Record<string, any>): Promise<void> {
-    const a = await this.writing(id);
+    const late = this.ticks() - (this.timedOut.get(id) ?? -Infinity) < LATE_MS;
+    const a = await (late ? this.attempt(id) : this.writing(id));
     if (a.kind === 'study') throw fail('not-writing', 'Answer one question at a time here.');
     const { answers, rev } = input;
     if (!answers || typeof answers !== 'object' || !Number.isInteger(rev)) throw fail('bad-answer', 'That answer could not be saved.');
     for (const [q, option] of Object.entries(answers)) this.allowed(a, q, option);
-    Object.assign(a.answers, answers);
-    a.rev = Math.max(a.rev, rev);
-    await this.o.store.saveAttempt(a);
+    const next = { ...a, answers: { ...a.answers, ...answers }, rev: Math.max(a.rev, rev) };
+    if (a.submittedAt !== null) next.result = mark(countedIn(next), next.answers);
+    await this.o.store.saveAttempt(next);
+    Object.assign(a, next);
   }
 
   private allowed(a: Attempt, questionId: string, optionId: unknown): Asked {
@@ -497,10 +517,12 @@ export class Personal {
   private async tell(id: string, input: Record<string, any>) {
     const a = await this.writing(id);
     if (a.kind !== 'study') throw fail('not-writing', 'Answers show after you submit.');
+    this.current();
     const q = this.allowed(a, String(input.questionId), input.optionId ?? '');
     if (!a.answers[q.id]) {
-      a.answers[q.id] = input.optionId;
-      await this.o.store.saveAttempt(a);
+      const answers = { ...a.answers, [q.id]: input.optionId };
+      await this.o.store.saveAttempt({ ...a, answers });
+      a.answers = answers;
     }
     return { ...this.explain(q), chosen: a.answers[q.id] };
   }
@@ -510,6 +532,8 @@ export class Personal {
   private async review(id: string) {
     const a = await this.attempt(id);
     if (a.submittedAt === null) throw fail('not-over', 'Submit this paper first.');
+    // The right answers are on the screen now.
+    this.timedOut.delete(id);
     return {
       id: a.id, title: a.title, kind: a.kind, result: a.result!, usedMs: a.usedMs, limitMs: a.limitMs, submittedAt: a.submittedAt,
       questions: countedIn(a).map((q) => ({ ...forStudent(q, a.id), subject: q.subject, topic: q.topic?.name ?? null, year: q.year, ...this.explain(q), chosen: a.answers[q.id] ?? null })),
@@ -532,15 +556,27 @@ export class Personal {
         case 'GET /subject/:id': return this.subject(what);
       }
     } else if (area) {
-      switch (key) {
-        case 'GET state': return this.state(id);
-        case 'GET paper': return this.paper(id);
-        case 'GET pictures': return this.picture(id, item);
-        case 'POST answers': return this.answer(id, body);
-        case 'POST tell': return this.tell(id, body);
-        case 'POST submit': return this.finish(await this.writing(id));
-        case 'GET review': return this.review(id);
+      const turn = (this.turns.get(id) ?? Promise.resolve()).then(() => this.onPaper(key, id, item, body));
+      const settled = turn.catch(() => {});
+      this.turns.set(id, settled);
+      try {
+        return await turn;
+      } finally {
+        if (this.turns.get(id) === settled) this.turns.delete(id);
       }
+    }
+    throw fail('not-found', 'Not found.');
+  }
+
+  private async onPaper(key: string, id: string, item: string, body: Record<string, any>): Promise<unknown> {
+    switch (key) {
+      case 'GET state': return this.state(id);
+      case 'GET paper': return this.paper(id);
+      case 'GET pictures': return this.picture(id, item);
+      case 'POST answers': return this.answer(id, body);
+      case 'POST tell': return this.tell(id, body);
+      case 'POST submit': return this.finish(await this.writing(id));
+      case 'GET review': return this.review(id);
     }
     throw fail('not-found', 'Not found.');
   }

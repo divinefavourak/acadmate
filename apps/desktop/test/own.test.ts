@@ -30,7 +30,7 @@ const contents = (code: string, n: number): PackContents => ({
 async function setUp(t: TestContext) {
   const at = folder();
   const web = {
-    linked: false, removed: false, down: false, premium: true, page: false, name: 'Ada Obi', userId: 'ada', downloads: [] as string[], codes: 0, damage: '',
+    linked: false, removed: false, removedFiles: false, down: false, premium: true, page: false, name: 'Ada Obi', userId: 'ada', downloads: [] as string[], codes: 0, damage: '',
     packs: new Map<string, ReturnType<typeof make>>(), time: Date.now(),
   };
   const make = (code: string, n: number, kind: 'FULL' | 'SAMPLE', version = 1) => {
@@ -51,6 +51,7 @@ async function setUp(t: TestContext) {
     }
     const packs = [...web.packs.values()].filter((p) => p.kind === (web.premium ? 'FULL' : 'SAMPLE'));
     if (req.url === '/app/packs') return void send(200, { format: 1, kind: web.premium ? 'FULL' : 'SAMPLE', packs: packs.map(({ key, data, kind: _, ...p }) => ({ ...p, size: data.length, sha256: createHash('sha256').update(data).digest('hex'), key: key.toString('base64') })) });
+    if (web.removedFiles) return void send(401, { error: 'DEVICE_REMOVED', message: 'This app is no longer linked. Link it again.' });
     const pack = packs.find((p) => req.url === `/app/packs/${p.id}`)!;
     web.downloads.push(pack.id);
     if (web.damage === pack.id) return void res.end(Buffer.alloc(pack.data.length));
@@ -60,10 +61,10 @@ async function setUp(t: TestContext) {
   let own: Awaited<ReturnType<typeof startOwn>> | null = null;
   const clock = { now: web.time, tick: 0 };
   let asked = 0;
-  const open = async () => {
+  const open = async (key?: string) => {
     await own?.stop();
     own = await startOwn({
-      folder: dirname(at.file), ui: join(import.meta.dirname, '../app'), port: 0,
+      folder: dirname(at.file), ui: join(import.meta.dirname, '../app'), port: 0, key,
       engine: { api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, publicKey: keys.publicKey, deviceName: 'Ada’s PC', appVersion: '1.0.0', clock: () => clock.now, // Real ticks are not whole numbers.
       ticks: () => clock.now - web.time + clock.tick + (asked++ % 2 ? 0.4 : 0.1), pollMs: 20 },
     });
@@ -266,4 +267,117 @@ test('only this PC’s own pages can use it', async (t) => {
   const res = await fetch(`http://127.0.0.1:${s.port()}/api/own/link`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' });
   assert.equal(res.status, 409);
   assert.equal(s.web.codes, 0);
+});
+
+test('a mock waits for the full subjects after a Free student pays', async (t) => {
+  const s = await setUp(t);
+  s.web.premium = false;
+  const engine = await s.ready('ENG', 'MTH', 'PHY', 'CHM');
+  s.web.premium = true;
+  s.web.damage = 'ENG-FULL-1';
+  await s.ask('POST', '/own/update', {});
+  await engine.finished();
+  assert.equal((await s.ask('GET', '/own')).status, 'premium');
+  await assert.rejects(s.ask('POST', '/own/start', { kind: 'mock', subjectIds: ['MTH', 'PHY', 'CHM'] }), { code: 'samples' });
+  await s.ask('POST', '/own/start', { kind: 'timed', subjectId: 'MTH', count: 5 });
+});
+
+test('a device removed during a download stops too', async (t) => {
+  const s = await setUp(t);
+  const engine = await s.ready('MTH');
+  s.web.removedFiles = true;
+  await s.ask('POST', '/own/subjects', { ids: ['PHY'] });
+  await engine.finished();
+  assert.equal((await s.ask('GET', '/own')).status, 'none');
+});
+
+test('a paper left open is not shown to the next student', async (t) => {
+  const s = await setUp(t);
+  const engine = await s.ready('MTH');
+  const { id } = await s.ask('POST', '/own/start', { kind: 'timed', subjectId: 'MTH', count: 5 });
+  await s.sit(id, 2);
+  Object.assign(s.web, { removed: true, linked: false });
+  await s.ask('POST', '/own/update', {});
+  await engine.finished();
+  Object.assign(s.web, { removed: false, linked: true, userId: 'bola', name: 'Bola' });
+  await s.ask('POST', '/own/link', {});
+  await s.until(async () => (await s.ask('GET', '/own')).name === 'Bola');
+  for (const what of ['state', 'paper']) await assert.rejects(s.ask('GET', `/student/exams/${id}/${what}`), { code: 'no-exam' });
+});
+
+test('a full disk loses nothing: answers and papers can be sent again', async (t) => {
+  const s = await setUp(t);
+  const engine = await s.ready('MTH');
+  const store = (engine as any).o.store;
+  const real = store.saveAttempt;
+  const failing = async (what: () => Promise<unknown>) => {
+    store.saveAttempt = async () => { throw new Error('disk full'); };
+    await assert.rejects(what(), { code: 'failed' });
+    store.saveAttempt = real;
+  };
+  const study = await s.ask('POST', '/own/start', { kind: 'study', subjectId: 'MTH', count: 5 });
+  const [q] = (await s.ask('GET', `/student/exams/${study.id}/paper`)).questions;
+  const tell = () => s.ask('POST', `/student/exams/${study.id}/tell`, { questionId: q.id, optionId: q.options[0].id });
+  await failing(tell);
+  await tell();
+  assert.equal((await store.attempt(study.id)).answers[q.id], q.options[0].id);
+
+  const timed = await s.ask('POST', '/own/start', { kind: 'timed', subjectId: 'MTH', count: 5 });
+  await s.sit(timed.id, 3);
+  const submit = () => s.ask('POST', `/student/exams/${timed.id}/submit`, {});
+  await failing(submit);
+  assert.equal((await s.ask('GET', `/student/exams/${timed.id}/state`)).submitted, false);
+  await submit();
+  assert.equal((await store.attempt(timed.id)).result.correct, 3);
+});
+
+test('an answer can’t slip in while the paper is being marked', async (t) => {
+  const s = await setUp(t);
+  const engine = await s.ready('MTH');
+  const { id } = await s.ask('POST', '/own/start', { kind: 'timed', subjectId: 'MTH', count: 5 });
+  const { questions } = await s.ask('GET', `/student/exams/${id}/paper`);
+  const answers = { [questions[0].id]: questions[0].options.find((o: any) => o.text.startsWith('B')).id };
+  const both = await Promise.allSettled([engine.handle('POST', `/student/exams/${id}/submit`), engine.handle('POST', `/student/exams/${id}/answers`, { rev: 1, answers })]);
+  assert.deepEqual(both.map((r) => r.status), ['fulfilled', 'rejected']);
+  assert.equal((await s.ask('GET', `/student/exams/${id}/review`)).questions.filter((q: any) => q.chosen).length, 0);
+});
+
+test('an answer picked just before the time ran out still counts, until the answers are shown', async (t) => {
+  const s = await setUp(t);
+  await s.ready('MTH');
+  const sitting = async () => {
+    const { id } = await s.ask('POST', '/own/start', { kind: 'timed', subjectId: 'MTH', count: 5 });
+    const { questions } = await s.ask('GET', `/student/exams/${id}/paper`);
+    for (let i = 0; i < 5; i++) { s.clock.now += 60_000; await s.ask('GET', `/student/exams/${id}/state`); }
+    const answers = { [questions[0].id]: questions[0].options.find((o: any) => o.text.startsWith('B')).id };
+    return { id, late: () => s.ask('POST', `/student/exams/${id}/answers`, { rev: 0, answers }) };
+  };
+  const a = await sitting();
+  await a.late();
+  assert.equal((await s.ask('GET', `/student/exams/${a.id}/review`)).result.correct, 1);
+  await assert.rejects(a.late(), { code: 'not-writing' });
+  const b = await sitting();
+  s.clock.now += 61_000;
+  await assert.rejects(b.late(), { code: 'not-writing' });
+});
+
+test('after 30 days a timed paper can be finished, but not opened again, and studying stops', async (t) => {
+  const s = await setUp(t);
+  await s.ready('MTH');
+  const study = await s.ask('POST', '/own/start', { kind: 'study', subjectId: 'MTH', count: 5 });
+  const timed = await s.ask('POST', '/own/start', { kind: 'timed', subjectId: 'MTH', count: 5 });
+  const [q] = (await s.ask('GET', `/student/exams/${study.id}/paper`)).questions;
+  await s.sit(timed.id, 2);
+  s.clock.now += 31 * DAY;
+  await assert.rejects(s.ask('POST', `/student/exams/${study.id}/tell`, { questionId: q.id, optionId: q.options[0].id }), { code: 'go-online' });
+  await assert.rejects(s.ask('GET', `/student/exams/${timed.id}/paper`), { code: 'go-online' });
+  await s.ask('POST', `/student/exams/${timed.id}/submit`, {});
+  assert.equal((await s.ask('GET', `/student/exams/${timed.id}/review`)).result.correct, 2);
+});
+
+test('with a key, only the window that holds it gets in', async (t) => {
+  const s = await setUp(t);
+  await s.open('k'.repeat(64));
+  const get = async (cookie?: string) => (await fetch(`http://127.0.0.1:${s.port()}/api/own`, { headers: cookie ? { cookie } : {} })).status;
+  assert.deepEqual([await get(), await get('acadmate-own=wrong'), await get(`x=1; acadmate-own=${'k'.repeat(64)}`)], [403, 403, 200]);
 });

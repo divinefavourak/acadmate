@@ -66,7 +66,7 @@ function Asking({ id, paper, onExit, onDone }: { id: string; paper: Paper; onExi
         <Brand />
         <span className="who">{paper.title}</span>
         <span>{right} right of {done}</span>
-        <button onClick={onExit}>Save and leave</button>
+        <button disabled={busy} onClick={onExit}>Save and leave</button>
       </header>
       <main className="sheet" ref={sheet}>
         <section className="question">

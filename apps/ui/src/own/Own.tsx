@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ExamScreen } from '../student/Exam';
 import { Brand, Notice, useAction, usePoll } from '../ui';
@@ -15,13 +15,16 @@ export function Own() {
   const view = usePoll(() => api<OwnView>('GET', '/own'), page.at === 'home' ? 1500 : 30_000);
   const home = () => { setPage({ at: 'home' }); view.refresh(); };
   const v = view.data;
+  const unlinked = v?.status === 'none';
+  useEffect(() => { if (unlinked) setPage({ at: 'home' }); }, [unlinked]);
   if (!v) return <main className="centre"><Brand /><h1>One moment…</h1>{view.error && <Notice>{view.error}</Notice>}</main>;
+  // First, as the website can remove this computer while a paper is open.
+  if (unlinked) return <Link view={v} refresh={view.refresh} />;
   if (page.at === 'paper') {
     return <ExamScreen id={page.id} me={{ token: '', name: v.name ?? '', admissionNo: 'own' }} own onLost={home} onExit={home} onLeave={() => setPage({ at: 'review', id: page.id })} />;
   }
   if (page.at === 'study') return <Study id={page.id} onExit={home} onDone={() => setPage({ at: 'review', id: page.id })} />;
   if (page.at === 'review') return <Review id={page.id} onExit={home} />;
-  if (v.status === 'none') return <Link view={v} refresh={view.refresh} />;
   return <Home view={v} refresh={view.refresh} open={(id, kind, done) => setPage({ at: done ? 'review' : kind === 'study' ? 'study' : 'paper', id })} />;
 }
 

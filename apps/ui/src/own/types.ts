@@ -1,4 +1,4 @@
-export interface Subject { id: string; name: string; english: boolean; questions: number; size: number; ready: boolean; wanted: boolean; newer: boolean }
+export interface Subject { id: string; name: string; english: boolean; questions: number; size: number; ready: boolean; wanted: boolean; packId: string | null; newer: boolean }
 export interface AttemptRow { id: string; kind: 'mock' | 'timed' | 'study'; title: string; questions: number; startedAt: number; limitMs: number | null; usedMs: number; submittedAt: number | null; score: number | null }
 export interface Part { name: string; correct: number; total: number }
 export interface OwnView {

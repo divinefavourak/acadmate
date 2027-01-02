@@ -19,6 +19,22 @@ export async function sendLate(examId: string, admissionNo: string, token: strin
   write(key, {});
 }
 
+/** On a student's own computer, when the time runs out: sends the answers picked just before that weren't saved yet. */
+export async function sendLast(key: string, path: string): Promise<void> {
+  const answers = read(key);
+  if (!Object.keys(answers).length) return;
+  for (let i = 0; i < 3; i++) {
+    try {
+      await api('POST', `${path}/answers`, { body: { rev: 0, answers } });
+      break;
+    } catch (err) {
+      if (codeOf(err) === 'not-writing') break;
+      await new Promise((next) => setTimeout(next, 500));
+    }
+  }
+  write(key, {});
+}
+
 /**
  * Saves each answer as it is picked. What the main PC hasn't confirmed is also
  * kept on this PC, so a dropped network, a reload or a crash loses nothing.
