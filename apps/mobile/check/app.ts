@@ -49,7 +49,10 @@ async function see(what: string, seconds = 30): Promise<void> {
   throw new Error(`never saw "${what}". The screen said:\n${await text()}`);
 }
 async function tap(what: string): Promise<void> {
-  const ok = await run(`(() => { const box = [...document.querySelectorAll('dialog[open]')].pop() ?? document; const b = [...box.querySelectorAll('button,label')].find((x) => x.innerText.trim().startsWith(${JSON.stringify(what)}) && !x.disabled && x.offsetParent); b?.click(); return !!b; })()`);
+  const press = () => run<boolean>(`(() => { const box = [...document.querySelectorAll('dialog[open]')].pop() ?? document; const b = [...box.querySelectorAll('button,label')].find((x) => x.innerText.trim().startsWith(${JSON.stringify(what)}) && !x.disabled && x.offsetParent); b?.click(); return !!b; })()`);
+  let ok = await press();
+  // A button can wait for the page to load what it needs.
+  for (let i = 0; i < 40 && !ok; i++) { await wait(250); ok = await press(); }
   if (!ok) throw new Error(`no button "${what}". The screen said:\n${await text()}`);
   await wait(300);
 }
@@ -93,6 +96,7 @@ try {
   await see('JAMB mock', 60);
   for (let i = 0; i < 120 && (await text()).includes('Updating…'); i++) await wait(500);
   await fits('The home page');
+  if ((await text()).includes('App version')) throw new Error('the phone offers computer updates');
   await shot('home');
 
   // No internet from here on.
