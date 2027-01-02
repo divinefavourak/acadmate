@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Prisma } from '@prisma/client';
 import { ScoringService } from '../exams/scoring.service';
 import { AppAttempt, AttemptsService } from './attempts.service';
@@ -40,6 +41,12 @@ describe('AttemptsService', () => {
     expect(sessions[0]).toMatchObject({ mode: 'PRACTICE', status: 'SUBMITTED', subjectId: 'mth', durationMinutes: 9, appAttemptId: 'f'.repeat(32) });
     expect(sessions[0].questions.createMany.data.map((q: any) => q.questionId)).toEqual(['q3', 'q1', 'q2']);
     expect(clear.invalidateCache).toHaveBeenCalledWith('ada');
+  });
+
+  it('keeps the time used on a paper that was left overnight', async () => {
+    const { service, sessions } = setup();
+    await service.add('token', attempt({ kind: 'mock', startedAt: NOW.getTime() - 20 * 3_600_000, usedMs: 10 * 60_000, limitMs: 120 * 60_000 }), NOW);
+    expect(sessions[0].durationMinutes).toBe(10);
   });
 
   it('saves a paper once, however often it is sent', async () => {
