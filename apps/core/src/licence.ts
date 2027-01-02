@@ -55,13 +55,37 @@ export function newerVersion(a: string, b: string): boolean {
   return at >= 0 && x[at] > y[at];
 }
 
+type Verify = (signature: Uint8Array, signed: Uint8Array, publicKey: Uint8Array) => Promise<boolean>;
+let fallback: Verify | null = null;
+
+/** Checks signatures where the browser can't. Android's built-in browser only learned Ed25519 in 2025. */
+export const setSignatureFallback = (verify: Verify | null): void => { fallback = verify; };
+
+async function signedByUs(signature: Uint8Array<ArrayBuffer>, signed: Uint8Array<ArrayBuffer>, spki: Uint8Array<ArrayBuffer>): Promise<boolean> {
+  if (signature.length !== 64) return false;
+  let key: CryptoKey;
+  try {
+    key = await crypto.subtle.importKey('spki', spki, { name: 'Ed25519' }, false, ['verify']);
+  } catch (err) {
+    if (!fallback) throw err;
+    // The key itself is the last 32 bytes.
+    return fallback(signature, signed, spki.slice(-32));
+  }
+  return crypto.subtle.verify({ name: 'Ed25519' }, key, signature, signed);
+}
+
 async function read<T>(prefix: string, file: string, publicKey: string): Promise<T | null> {
   const parts = file.trim().split('.');
   if (parts.length !== 3 || parts[0] !== prefix) return null;
-  const key = await crypto.subtle.importKey('spki', fromBase64(publicKey), { name: 'Ed25519' }, false, ['verify']);
+  const spki = fromBase64(publicKey);
+  let signature: Uint8Array<ArrayBuffer>;
   try {
-    const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
-    if (!(await crypto.subtle.verify({ name: 'Ed25519' }, key, fromBase64(parts[2]), signed))) return null;
+    signature = fromBase64(parts[2]);
+  } catch {
+    return null;
+  }
+  if (!(await signedByUs(signature, new TextEncoder().encode(`${parts[0]}.${parts[1]}`), spki))) return null;
+  try {
     return JSON.parse(new TextDecoder().decode(fromBase64(parts[1]))) as T;
   } catch {
     return null;
