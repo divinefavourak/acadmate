@@ -67,7 +67,7 @@ function SetPage({ id, me, onBack }: { id: string; me: StaffMe; onBack: () => vo
         {s.questions.map((q, n) => (
           <li key={q.id} className={q.right === null ? 'unanswered' : ''}>
             <div className="text"><b>{n + 1}.</b> <MathText text={q.text} /></div>
-            {q.pictured && <Stored id={q.id} me={me} saves={saves} />}
+            {q.pictured && <Stored path={`/questions/${q.id}/picture`} me={me} saves={saves} />}
             <div className="picks" role="group" aria-label={`Right answer to question ${n + 1}`}>
               {q.options.map((o, i) => <button key={i} className={q.right === i ? 'on' : ''} aria-pressed={q.right === i} disabled={action.busy} onClick={() => q.right !== i && send(`/questions/${q.id}`, { text: q.text, options: q.options, right: i })}><b>{LETTERS[i]}</b><span><MathText text={o} /></span></button>)}
             </div>
@@ -100,7 +100,7 @@ const Sure = ({ title, text, button, action, onNo, onYes }: { title: string; tex
 const MATHS: [label: string, name: string, code: string][] = [['x²', 'Power', '$x^{2}$'], ['x₁', 'Lower number', '$x_{1}$'], ['a⁄b', 'Fraction', '$\\frac{a}{b}$'], ['√', 'Square root', '$\\sqrt{x}$'], ['×', 'Times', '×'], ['÷', 'Divide', '÷'], ['°', 'Degrees', '°'], ['π', 'Pi', 'π'], ['θ', 'Theta', 'θ'], ['≤', 'Less than or equal', '≤'], ['→', 'Arrow', '→']];
 
 /** A saved picture, fetched when it is about to be seen. */
-function Stored({ id, me, saves = 0 }: { id: string; me: StaffMe; saves?: number }) {
+export function Stored({ path, me, saves = 0 }: { path: string; me: StaffMe; saves?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [picture, setPicture] = useState<Picture | null>(null);
@@ -112,9 +112,9 @@ function Stored({ id, me, saves = 0 }: { id: string; me: StaffMe; saves?: number
   useEffect(() => {
     if (!near) return;
     let stop = false;
-    api<{ picture: Picture | null }>('GET', `/questions/${id}/picture`, { token: me.token }).then((r) => !stop && setPicture(r.picture), () => {});
+    api<{ picture: Picture | null }>('GET', path, { token: me.token }).then((r) => !stop && setPicture(r.picture), () => {});
     return () => { stop = true; };
-  }, [near, id, saves]);
+  }, [near, path, saves]);
   return <div ref={box} className="stored">{picture && <img src={`data:${picture.type};base64,${picture.base64}`} alt="Picture for this question" />}</div>;
 }
 
@@ -166,7 +166,7 @@ function Editor({ question, me, action, onClose, onSave }: { question: Question 
       {(text.trim() || image || kept) && (
         <div className="preview"><small>How students see it</small><div className="text"><MathText text={text} /></div>
           {image && <img src={`data:${image.type};base64,${image.base64}`} alt="Picture for this question" />}
-          {kept && <Stored id={question!.id} me={me} />}
+          {kept && <Stored path={`/questions/${question!.id}/picture`} me={me} />}
           {options.map((o, i) => o.trim() && <div key={i}><b>{LETTERS[i]}</b> <MathText text={o} /></div>)}</div>
       )}
       {(problem || action.error) && <Notice>{problem || action.error}</Notice>}

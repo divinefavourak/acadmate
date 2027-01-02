@@ -7,6 +7,7 @@ import {
   type PackContents, type PackQuestion, type QuestionMeta, type Result,
 } from '../../core/src/index.ts';
 import { openDb, transact, type Db } from './db.ts';
+import * as reports from './reports.ts';
 import * as sets from './question-sets.ts';
 import { Attempts, checkSecret, hashSecret, newPin, PIN_COST } from './secrets.ts';
 
@@ -671,6 +672,24 @@ export class School {
     }));
   }
 
+  private ended = () => [...this.exams.values()].filter((e) => e.room.phase === 'ended').map((e) => e.id);
+  classReport = (classId: string) => reports.classReport(this.db, classId, this.ended());
+  studentReport = (studentId: string) => reports.studentReport(this.db, studentId, this.ended());
+  questionReport(examId: string) {
+    const exam = this.exam(examId);
+    if (exam.room.phase !== 'ended') throw fail('wrong-phase', 'Wait until the exam is over.');
+    return reports.questionReport(this.db, examId, exam.questions);
+  }
+  examPicture(examId: string, questionId: string) {
+    if (this.exam(examId).room.phase !== 'ended') throw fail('wrong-phase', 'Wait until the exam is over.');
+    return this.picture(examId, questionId);
+  }
+  private picture(examId: string, questionId: string) {
+    const { byId, images } = this.exam(examId);
+    const image = byId.get(questionId)?.image;
+    return image && Object.hasOwn(images, image) ? images[image] : null;
+  }
+
   // ─── A student's side ──────────────────────────────────────────────────────
 
   /** Exams this student can go into now, or has sat. */
@@ -713,8 +732,7 @@ export class School {
   pictureFor(student: Session, examId: string, questionId: string) {
     const exam = this.exam(examId);
     this.needWriting(student, exam);
-    const image = exam.byId.get(questionId)?.image;
-    const picture = image && Object.hasOwn(exam.images, image) ? exam.images[image] : null;
+    const picture = this.picture(examId, questionId);
     if (!picture) throw fail('no-picture', 'That question has no picture.');
     return picture;
   }

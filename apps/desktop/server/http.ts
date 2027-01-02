@@ -54,6 +54,10 @@ const ROUTES: Route[] = [
   ['POST', '/api/exams', 'staff', ({ school, who, body }) => ({ id: school.createExam(who, body) })],
   ['GET', '/api/exams/:id/live', 'staff', ({ school, id }) => school.live(id)],
   ['GET', '/api/exams/:id/results', 'staff', ({ school, id }) => school.results(id)],
+  ['GET', '/api/exams/:id/questions', 'staff', ({ school, id }) => school.questionReport(id)],
+  ['GET', '/api/exams/:id/pictures/:item', 'staff', ({ school, id, item }) => ({ picture: school.examPicture(id, item) })],
+  ['GET', '/api/reports/class/:id', 'staff', ({ school, id }) => school.classReport(id)],
+  ['GET', '/api/reports/student/:id', 'staff', ({ school, id }) => school.studentReport(id)],
 
   // `:id` is a set, then a question.
   ['GET', '/api/sets', 'staff', ({ school, who }) => school.questionSets(who)],

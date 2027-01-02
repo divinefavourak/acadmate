@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { Dialog, Notice, clock, many, useAction, usePoll } from '../ui';
 import { saveSheet } from './excel';
+import { QuestionResults } from './Reports';
 import { PHASE, type ExamSummary, type StaffMe } from './Staff';
 
 interface Row { id: string; name: string; admissionNo: string; status: 'missing' | 'ready' | 'waiting' | 'writing' | 'submitted'; connected: boolean; answered: number; timeLeft: number | null }
@@ -151,6 +152,7 @@ function Results({ id, title, me, absent }: { id: string; title: string; me: Sta
           </tbody>
         </table>
       </div>
+      {data.length > 0 && <QuestionResults examId={id} me={me} />}
       {absent.length > 0 && <p><b>Did not sit it:</b> {absent.map((s) => s.name).join(', ')}</p>}
     </>
   );
