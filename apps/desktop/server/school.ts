@@ -681,6 +681,10 @@ export class School {
     return reports.questionReport(this.db, examId, exam.questions);
   }
   examPicture(examId: string, questionId: string) {
+    if (this.exam(examId).room.phase !== 'ended') throw fail('wrong-phase', 'Wait until the exam is over.');
+    return this.picture(examId, questionId);
+  }
+  private picture(examId: string, questionId: string) {
     const { byId, images } = this.exam(examId);
     const image = byId.get(questionId)?.image;
     return image && Object.hasOwn(images, image) ? images[image] : null;
@@ -728,7 +732,7 @@ export class School {
   pictureFor(student: Session, examId: string, questionId: string) {
     const exam = this.exam(examId);
     this.needWriting(student, exam);
-    const picture = this.examPicture(examId, questionId);
+    const picture = this.picture(examId, questionId);
     if (!picture) throw fail('no-picture', 'That question has no picture.');
     return picture;
   }
