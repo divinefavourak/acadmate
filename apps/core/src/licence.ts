@@ -29,11 +29,31 @@ export interface Pass {
   validUntil: string;
 }
 
+/** A version of the Windows app (apps/desktop/release.mjs signs it, with its own key). */
+export interface Release {
+  /** Such as 1.4.0 */
+  version: string;
+  url: string;
+  size: number;
+  sha256: string;
+  /** What is new, in a sentence or two for the school. */
+  notes: string;
+}
+
 export type LicenceStatus = 'active' | 'grace' | 'ended' | 'not-started' | 'wrong-pc';
 
 /** The contents if we signed it and nothing was changed, else null. `publicKey` is base64 SPKI. */
 export const readLicence = (file: string, publicKey: string) => read<Licence>('ACL1', file, publicKey);
 export const readPass = (file: string, publicKey: string) => read<Pass>('ACP1', file, publicKey);
+
+export const readRelease = (file: string, publicKey: string) => read<Release>('ACR1', file, publicKey);
+
+/** Whether `a` came after `b`. Both are like 1.4.0. */
+export function newerVersion(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  const at = x.findIndex((n, i) => n !== y[i]);
+  return at >= 0 && x[at] > y[at];
+}
 
 async function read<T>(prefix: string, file: string, publicKey: string): Promise<T | null> {
   const parts = file.trim().split('.');

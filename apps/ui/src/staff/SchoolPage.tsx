@@ -2,6 +2,7 @@ import { api } from '../api';
 import { Field, Form, Notice, many, useAction, usePoll } from '../ui';
 import { BackupsPanel, type BackupsView } from './Backups';
 import type { StaffMe } from './Staff';
+import { UpdatesPanel, type UpdatesView } from './Updates';
 
 export interface LicenceView {
   status: 'none' | 'active' | 'grace' | 'ended' | 'not-started' | 'wrong-pc' | 'stopped';
@@ -39,6 +40,7 @@ export function SchoolPage({ me, pc, error, refresh, backups, refreshBackups, on
 }) {
   const action = useAction();
   const subjects = usePoll(() => api<{ id: string; name: string; questions: number }[]>('GET', '/subjects', { token: me.token }), 5000);
+  const updates = usePoll(() => api<UpdatesView | null>('GET', '/updates', { token: me.token }), 2000);
   if (!pc) return error ? <Notice>{error}</Notice> : <p className="lead">One moment…</p>;
   const l = pc.licence;
   const needsKey = l && ['none', 'wrong-pc', 'stopped'].includes(l.status);
@@ -73,6 +75,7 @@ export function SchoolPage({ me, pc, error, refresh, backups, refreshBackups, on
             </section>
           )}
           {backups && <BackupsPanel me={me} backups={backups} refresh={refreshBackups} onRestored={onRestored} />}
+          {updates.data && <UpdatesPanel me={me} updates={updates.data} addresses={pc.addresses} refresh={updates.refresh} />}
           <section className="panel">
             <h2>Student computers</h2>
             <p>Open Acadmate on each one and choose <b>Student computer</b>. It finds this computer by itself.</p>
