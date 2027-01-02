@@ -43,6 +43,8 @@ test('a teacher writes questions, and students sit them', async (t) => {
   const answers = Object.fromEntries(paper.questions.map((q: any, i: number) => [q.id, q.options[[1, 2, 1][i]].id]));
   await s.call('POST', `/api/student/exams/${made}/answers`, { token, pc: 'pc-0', body: { answers, rev: 1 } });
   s.school.end(made);
+  const report = (await s.call('GET', `/api/exams/${made}/questions`, { token: s.teacher })).data;
+  assert.deepEqual(report.images[report.questions.find((q: any) => q.text.startsWith('The unit')).image], PNG, 'teachers see the picture too');
   const [mark] = s.school.results(made) as any[];
   assert.deepEqual([mark.detail.correct, mark.detail.subjects[0].name, mark.detail.subjects[0].total], [2, 'Physics', 3]);
 });

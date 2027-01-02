@@ -87,7 +87,7 @@ function Strengths({ of: { subjects, weakTopics } }: { of: { subjects: Tally[]; 
 
 const Bar = ({ tally }: { tally: Tally }) => <div className="bar-row"><span>{tally.name}</span><b>{percent(tally)}%</b><i><u style={{ width: `${percent(tally)}%` }} /></i><small>{tally.correct} of {tally.total} right</small></div>;
 
-interface QuestionsReport { sat: number; questions: { id: string; text: string; subject: string; correct: number; unanswered: number; options: { label: string; text: string; right: boolean; chosen: number }[] }[] }
+interface QuestionsReport { sat: number; images: Record<string, { type: string; base64: string }>; questions: { id: string; text: string; image: string | null; subject: string; correct: number; unanswered: number; options: { label: string; text: string; right: boolean; chosen: number }[] }[] }
 
 /** On a finished exam: which questions to go over in class. */
 export function QuestionResults({ examId, me }: { examId: string; me: StaffMe }) {
@@ -96,7 +96,7 @@ export function QuestionResults({ examId, me }: { examId: string; me: StaffMe })
 }
 
 function QuestionList({ examId, me }: { examId: string; me: StaffMe }) {
-  const { data, error } = usePoll(() => api<QuestionsReport>('GET', `/exams/${examId}/questions`, { token: me.token }), 60_000);
+  const { data, error } = usePoll(() => api<QuestionsReport>('GET', `/exams/${examId}/questions`, { token: me.token }), 300_000);
   const [all, setAll] = useState(false);
   if (!data) return error ? <Notice>{error}</Notice> : <p>One moment…</p>;
   const shown = all ? data.questions : data.questions.slice(0, 10);
@@ -104,13 +104,15 @@ function QuestionList({ examId, me }: { examId: string; me: StaffMe }) {
     <>
       <p>Hardest first. Options are in their original order, which students may have seen shuffled.</p>
       <ol className="own small tall">
-        {shown.map((q) => (
-          <li key={q.id}>
+        {shown.map((q) => {
+          const image = q.image ? data.images[q.image] : null;
+          return <li key={q.id}>
             <small>{q.subject}. {q.correct} of {data.sat} got it right{q.unanswered > 0 && `, ${q.unanswered} left it`}</small>
             <div className="text"><MathText text={q.text} /></div>
+            {image && <img src={`data:${image.type};base64,${image.base64}`} alt="Picture for this question" />}
             {q.options.map((o) => <div key={o.label} className={o.right ? 'right' : ''}><b>{o.label}</b> <MathText text={o.text} /> ({o.chosen}){o.right && ' ✓'}</div>)}
-          </li>
-        ))}
+          </li>;
+        })}
       </ol>
       {!all && data.questions.length > 10 && <button onClick={() => setAll(true)}>Show all {data.questions.length}</button>}
     </>

@@ -652,7 +652,7 @@ export class School {
   questionReport(examId: string) {
     const exam = this.exam(examId);
     if (exam.room.phase !== 'ended') throw fail('wrong-phase', 'Wait until the exam is over.');
-    return reports.questionReport(this.db, examId, exam.questions);
+    return { ...reports.questionReport(this.db, examId, exam.questions), images: exam.images };
   }
 
   // ─── A student's side ──────────────────────────────────────────────────────

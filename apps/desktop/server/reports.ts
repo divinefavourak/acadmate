@@ -51,7 +51,7 @@ export function studentReport(db: Db, studentId: string, ended: string[]) {
 }
 
 /** How many got each question right, and what the others chose. Hardest first. */
-export function questionReport(db: Db, examId: string, questions: readonly { id: string; text: string; subject: { name: string }; options: { id: string; label: string; text: string; isCorrect: boolean }[] }[]) {
+export function questionReport(db: Db, examId: string, questions: readonly { id: string; text: string; image: string | null; subject: { name: string }; options: { id: string; label: string; text: string; isCorrect: boolean }[] }[]) {
   const { n: sat } = db.prepare('SELECT count(*) AS n FROM results WHERE examId = ?').get(examId) as { n: number };
   const chosen = new Map(
     (db.prepare('SELECT a.questionId, a.optionId, count(*) AS n FROM answers a JOIN results r ON r.examId = a.examId AND r.studentId = a.studentId WHERE a.examId = ? GROUP BY a.questionId, a.optionId').all(examId) as { questionId: string; optionId: string | null; n: number }[])
@@ -62,7 +62,7 @@ export function questionReport(db: Db, examId: string, questions: readonly { id:
     questions: questions
       .map((q) => {
         const options = q.options.map((o) => ({ label: o.label, text: o.text, right: o.isCorrect, chosen: chosen.get(`${q.id}|${o.id}`) ?? 0 }));
-        return { id: q.id, text: q.text, subject: q.subject.name, options, correct: options.filter((o) => o.right).reduce((n, o) => n + o.chosen, 0), unanswered: sat - options.reduce((n, o) => n + o.chosen, 0) };
+        return { id: q.id, text: q.text, image: q.image, subject: q.subject.name, options, correct: options.filter((o) => o.right).reduce((n, o) => n + o.chosen, 0), unanswered: sat - options.reduce((n, o) => n + o.chosen, 0) };
       })
       .sort((a, b) => a.correct - b.correct),
   };
