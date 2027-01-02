@@ -142,7 +142,7 @@ export class School {
       for (const name of keep) set.run(name, this.setting(name) ?? '');
       set.run('aliveAt', String(this.now()));
       // A new PC's drives have other letters, so the folder is chosen again there.
-      for (const name of ['backupFolder', 'backedUpAt', 'backedUpOutsideAt', 'backedUpMark', 'backedUpOutsideMark', 'backupProblem']) set.run(name, this.setting(name) ?? '');
+      for (const name of ['backupFolder', 'backedUpAt', 'backedUpOutsideAt', 'backedUpMark', 'backedUpOutsideMark', 'backedUpProblem', 'backedUpOutsideProblem']) set.run(name, this.setting(name) ?? '');
       const add = next.prepare('INSERT OR REPLACE INTO packs VALUES (?, ?, ?, ?)');
       for (const p of this.db.prepare('SELECT subjectId, version, data, key FROM packs').iterate() as Iterable<Record<string, any>>) add.run(p.subjectId, p.version, p.data, p.key);
       next.exec('PRAGMA journal_mode = DELETE');
@@ -163,6 +163,14 @@ export class School {
     this.sessions.clear();
     this.exams.clear();
     this.loadExams();
+  }
+
+  /** Takes a moment. If a backup is restored meanwhile, what was being saved belongs to the old data. */
+  private async hash(secret: string): Promise<string> {
+    const before = this.generation;
+    const hashed = await hashSecret(secret);
+    if (before !== this.generation) throw fail('restored', 'A backup was just restored, so that was not saved. Sign in and try again.');
+    return hashed;
   }
 
   /** Changes each time an exam ends or its results change. Not a time, because clocks get corrected. */
@@ -248,7 +256,7 @@ export class School {
     const name = text(input.name, 'name', 120);
     if (input.role !== 'admin' && input.role !== 'teacher') throw fail('bad-role', 'Choose admin or teacher.');
     if (typeof input.password !== 'string' || input.password.length < 8) throw fail('weak-password', 'Use a password of at least 8 characters.');
-    const secret = await hashSecret(input.password);
+    const secret = await this.hash(input.password);
     unique('That username is taken.', () =>
       this.db.prepare('INSERT INTO staff VALUES (?, ?, ?, ?, ?)').run(randomUUID(), username, name, input.role, secret),
     );
@@ -294,7 +302,7 @@ export class School {
     const rows: { id: string; admissionNo: string; name: string; pin: string; secret: string }[] = [];
     for (const s of list) {
       const pin = newPin();
-      rows.push({ id: randomUUID(), admissionNo: text(s?.admissionNo, 'admission number', 40), name: text(s?.name, 'name', 120), pin, secret: await hashSecret(pin) });
+      rows.push({ id: randomUUID(), admissionNo: text(s?.admissionNo, 'admission number', 40), name: text(s?.name, 'name', 120), pin, secret: await this.hash(pin) });
     }
     const insert = this.db.prepare('INSERT INTO students VALUES (?, ?, ?, ?, ?)');
     transact(this.db, () => {
@@ -307,7 +315,8 @@ export class School {
 
   async newPinFor(studentId: string): Promise<string> {
     const pin = newPin();
-    const changed = this.db.prepare('UPDATE students SET secret = ? WHERE id = ?').run(await hashSecret(pin), studentId).changes;
+    const secret = await this.hash(pin);
+    const changed = this.db.prepare('UPDATE students SET secret = ? WHERE id = ?').run(secret, studentId).changes;
     if (!changed) throw fail('no-student', 'That student was not found.');
     return pin;
   }
@@ -703,6 +712,7 @@ export class School {
     if (before && Object.keys(all).length === Object.keys(JSON.parse(before.answers)).length) return;
     this.db.prepare('INSERT OR REPLACE INTO lateAnswers (examId, studentId, answers, arrivedAt) VALUES (?, ?, ?, ?)')
       .run(examId, student.id, JSON.stringify(all), this.now());
+    this.examChanged();
   }
 
   /** Adds late answers to the script and marks it again, or leaves them out. */
