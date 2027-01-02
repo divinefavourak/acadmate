@@ -15,6 +15,7 @@ const NOT_ADMISSION = /\bdate\b|\byear\b/i;
 const NAME = /\bnames?\b|\bsurname\b/i;
 const NOT_NAME = /\b(class|parent|guardian|father|mother|school|user|house|subject)/i;
 const WHOLE_NAME = /^(full|student'?s?|pupil'?s?|candidate'?s?)?\s*names?( of (students?|pupils?|candidates?))?$/i;
+const NOT_CLASS = /\b(teacher|master|mistress|position|size|captain)\b/i;
 const CLASS = /\bclass\b|\bform\b|\barm\b/i;
 
 /** Finds the columns by their titles, which may sit under the school's name. Without titles, admission number then name. */
@@ -24,7 +25,7 @@ export function guessColumns(rows: string[][]): Columns {
     const all = row.flatMap((c, i) => (i !== admissionNo && NAME.test(c) && !NOT_NAME.test(c) ? [i] : []));
     if (admissionNo < 0 || !all.length) continue;
     const whole = all.find((i) => WHOLE_NAME.test(row[i]));
-    return { header, admissionNo, names: whole === undefined ? all.slice(0, 3) : [whole], class: row.findIndex((c, i) => i !== admissionNo && !all.includes(i) && CLASS.test(c)) };
+    return { header, admissionNo, names: whole === undefined ? all.slice(0, 3) : [whole], class: row.findIndex((c, i) => i !== admissionNo && !all.includes(i) && CLASS.test(c) && !NOT_CLASS.test(c)) };
   }
   return { header: -1, admissionNo: 0, names: [1], class: -1 };
 }

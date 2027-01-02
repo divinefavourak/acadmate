@@ -4,7 +4,12 @@ export interface Found { questions: Draft[]; /** What to look at, in the teacher
 
 export const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const NUMBERED = /^\s*(?:(?:question|q)\s*)?\(?(\d{1,3})\s*[.):]\s*(?=\S)/i;
+/** "3.5 kg" or "10:30", which may also be question 3 or 10 typed without a space. */
+const DECIMAL = /^\s*\d{1,3}[.:]\d/;
 const ANSWER = /^\s*(?:correct\s+)?(?:answer|ans|key)\b\s*(?:is\b)?\s*[:=.-]?\s*[([]?([A-E])\b[)\]]?\s*[.]?\s*$/i;
+/** "Answer: B. newton", "Ans: newton", "Correct option - B". Never part of a question, as students would see it. */
+const ANSWER_LINE = /^\s*(?:the\s+)?(?:correct\s+(?:answer|option)|answer|ans)\b\s*(?:is\b)?\s*[:=.-]+\s*(.*)$/i;
+const WORKINGS = /^\s*(?:explanations?|solutions?|reasons?|workings?)\b\s*[:.=-]/i;
 const ANSWERS_TITLE = /^\s*(?:answers?|answer\s+key|marking\s+(?:guide|scheme)|key|solutions?)\s*:?\s*$/i;
 const PAIR = /(\d{1,3})\s*[.):-]?\s*[([]?([A-E])\b[)\]]?/gi;
 
@@ -20,6 +25,7 @@ export function readPaper(text: string): Found {
 
   const questions: (Draft & { number: number | null; done: boolean })[] = [];
   let before: string[] = [];
+  let workings = false;
   const start = (number: number | null, first: string) => {
     questions.push({ number, text: [...before, first].join('\n').trim(), options: [], right: null, done: false });
     before = [];
@@ -32,8 +38,20 @@ export function readPaper(text: string): Found {
       now.done = true;
       continue;
     }
+    // A number with a decimal starts a question only when it is the next one and the last has its options.
+    const number = DECIMAL.test(raw) && !(Number(raw.match(NUMBERED)?.[1]) === (now?.number ?? 0) + 1 && (!now || now.options.length)) ? null : raw.match(NUMBERED);
+    const said = now?.options.length ? raw.match(ANSWER_LINE)?.[1].trim() : undefined;
+    if (said !== undefined) {
+      const right = answerIn(said, now.options);
+      if (right >= 0) now.right = right;
+      now.done = true;
+      continue;
+    }
+    // How it was worked out runs on to the next number, or to a gap when the paper has no numbers.
+    if (now?.options.length && WORKINGS.test(raw)) { now.done = true; workings = true; continue; }
+    if (workings && !(now.number === null ? !raw.trim() : number)) continue;
+    workings = false;
     const at = startOfOptions(raw, now?.options.length ?? 0);
-    const number = raw.match(NUMBERED);
     // Options on the same line as the question: "1. What is 2+2? A. 3 B. 4".
     const stem = at > 0 ? raw.slice(0, at) : raw;
     if (number && (at !== 0)) start(Number(number[1]), stem.slice(number[0].length));
@@ -58,6 +76,18 @@ export function readPaper(text: string): Found {
     if (q.right === null && right !== undefined) q.right = right;
   }
   return review(questions.map((q) => ({ text: q.text.replace(/\n{3,}/g, '\n\n').trim(), options: q.options.map((o) => o.trim()), right: q.right })));
+}
+
+/** Which option an answer means: its words, or its letter with or without the words after it. */
+function answerIn(said: string, options: string[]): number {
+  const same = (s: string) => s.toLowerCase().replace(/[\s.]+/g, ' ').trim();
+  const words = options.findIndex((o) => o && same(o) === same(said));
+  if (words >= 0) return words;
+  const letter = said.match(/^[([]?([A-E])(?:\s*[)\].:,(-]+\s*|\s+|$)(.*)$/i);
+  // "A and C" or "a vector" isn't one option. The teacher chooses.
+  if (letter && /^(?:(?:and|or|&)\s*)?[([]?[A-E]\b[)\].]?$|^(?:and|or|&)\b/i.test(letter[2])) return -1;
+  if (letter && /^[A-E]\s+\w/i.test(said) && same(letter[2]) !== same(options[LETTERS.indexOf(letter[1].toUpperCase())] ?? '')) return -1;
+  return letter ? LETTERS.indexOf(letter[1].toUpperCase()) : -1;
 }
 
 /** Where the next option begins, or -1. `have` is how many this question has already. */

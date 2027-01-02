@@ -81,3 +81,28 @@ test('a sheet that skips a letter is refused, not marked wrongly', () => {
   assert.equal(questions[0].right, 1);
   assert.deepEqual(questionsFrom([['Question', 'C', 'A', 'B', 'Answer'], ['Q', 'c', 'a', 'b', 'C']]), { questions: [{ text: 'Q', options: ['a', 'b', 'c'], right: 2 }], problems: [] });
 });
+
+test('an answer or its explanation never ends up in the next question', () => {
+  const options = 'A. joule\nB. newton\nC. watt\nD. pascal\n';
+  const next = '2. Next one?\nA. w\nB. x\nAnswer: A';
+  for (const answer of ['Answer: B. newton', 'Ans: B (newton)', 'Answer: newton', 'ANSWER - B', 'Correct option: B', 'The correct answer is: B newton', 'Answer: B\nExplanation: F = ma.\nIt is named after Newton.']) {
+    const { questions, problems } = readPaper(`1. Unit of force?\n${options}${answer}\n${next}`);
+    assert.deepEqual(problems, [], answer);
+    assert.deepEqual(questions.map((q) => [q.text, q.right]), [['Unit of force?', 1], ['Next one?', 0]], answer);
+  }
+  for (const answer of ['A and C', 'A, C', 'A or B', 'A & D']) assert.equal(readPaper(`1. Unit?\n${options}Answer: ${answer}\n${next}`).questions[0].right, null, answer);
+  const plain = readPaper('Unit?\nA. x\nB. y\nAnswer: B\nExplanation: because.\nMore.\n\nNext one?\nA. w\nB. z\nAnswer: A').questions;
+  assert.deepEqual(plain.map((q) => [q.text, q.right]), [['Unit?', 1], ['Next one?', 0]]);
+  // Not understood: left for the teacher to choose, but still not shown.
+  assert.deepEqual(readPaper(`1. Unit?\n${options}Answer: a vector\n${next}`).questions.map((q) => [q.text, q.right]), [['Unit?', null], ['Next one?', 0]]);
+  // An introduction to the next question still belongs to it.
+  assert.match(readPaper(`1. Unit?\n${options}Answer: B\n\nUse the passage below.\n${next}`).questions[1].text, /^Use the passage/);
+});
+
+test('a line that starts with a decimal is not a new question', () => {
+  const { questions } = readPaper('1. A block has a mass of\n3.5 kg. Its weight is\nA. 35 N\nB. 3 N\nAnswer: A');
+  assert.deepEqual(questions, [{ text: 'A block has a mass of\n3.5 kg. Its weight is', options: ['35 N', '3 N'], right: 0 }]);
+  // Unless it is the next question, typed without a space.
+  const close = readPaper('1.2x = 4. Find x.\nA. 2\nB. 4\nAnswer: A\n2.5x = 10. Find x.\nA. 2\nB. 5\nAnswer: A').questions;
+  assert.deepEqual(close.map((q) => q.text), ['2x = 4. Find x.', '5x = 10. Find x.']);
+});
