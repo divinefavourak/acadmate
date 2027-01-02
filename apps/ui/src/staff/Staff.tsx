@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, AT_MAIN_PC } from '../api';
 import { Brand, Field, Form, Notice, many, useAction, usePoll } from '../ui';
-import { AT_MAIN_PC, BackupWarning, RestoreForm, type BackupsView } from './Backups';
+import { BackupWarning, RestoreForm, type BackupsView } from './Backups';
 import { ExamPage } from './ExamPage';
 import { NewExam } from './NewExam';
 import { Reports } from './Reports';

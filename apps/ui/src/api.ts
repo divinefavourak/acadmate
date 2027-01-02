@@ -78,3 +78,5 @@ async function send<T>(path: string, timeout: number, how: RequestInit): Promise
 
 export const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong.');
 export const codeOf = (err: unknown) => (err instanceof ApiError ? err.code : '');
+/** The server takes these only from the main computer itself. */
+export const AT_MAIN_PC = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
