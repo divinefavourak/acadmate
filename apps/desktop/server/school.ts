@@ -14,6 +14,7 @@ import { Attempts, checkSecret, hashSecret, newPin, PIN_COST } from './secrets.t
 /** A PC counts as connected for this long after it was last heard from. */
 const CONNECTED_MS = 30_000;
 const SAVE_ALIVE_MS = 5_000;
+const RESTORED = 'A backup was just restored, so that was not saved. Sign in and try again.';
 const SESSION_MS = 12 * 60 * 60_000;
 
 export interface Session {
@@ -171,7 +172,7 @@ export class School {
   private async hash(secret: string, cost?: number): Promise<string> {
     const before = this.generation;
     const hashed = await hashSecret(secret, cost);
-    if (before !== this.generation) throw fail('restored', 'A backup was just restored, so that was not saved. Sign in and try again.');
+    if (before !== this.generation) throw fail('restored', RESTORED);
     return hashed;
   }
 
@@ -343,7 +344,10 @@ export class School {
     const first = sort();
     const counts = { added: first.added.length, changed: first.changed.length, same: tidy.length - first.added.length - first.changed.length, newClasses: first.newClasses };
     if (check) return { ...counts, slips: [] };
+    const before = this.generation;
     const rows = await this.withPins(first.added);
+    // With nobody new there are no PINs to make, so nothing above has looked.
+    if (before !== this.generation) throw fail('restored', RESTORED);
     transact(this.db, () => {
       // Again, as someone may have changed the lists while the PINs were made.
       const { classes, changed, newClasses } = sort();

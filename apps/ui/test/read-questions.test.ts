@@ -74,3 +74,10 @@ test('reads the blank sheet it hands out, and answers given as text', () => {
   assert.deepEqual(questionsFrom([['No', 'Question', 'Option A', 'Option B', 'Correct answer'], ['1', 'Who?', 'Ada', 'Bola', 'bola'], ['2', 'What?', 'x', 'y', '']]).questions, [q('Who?', ['Ada', 'Bola'], 1), q('What?', ['x', 'y'], null)]);
   assert.match(questionsFrom([['a', 'b']]).problems[0], /first row/);
 });
+
+test('a sheet that skips a letter is refused, not marked wrongly', () => {
+  const { questions, problems } = questionsFrom([['Question', 'B', 'C', 'Answer'], ['Q', 'yes', 'no', 'B']]);
+  assert.match(problems[0], /nothing for option A/);
+  assert.equal(questions[0].right, 1);
+  assert.deepEqual(questionsFrom([['Question', 'C', 'A', 'B', 'Answer'], ['Q', 'c', 'a', 'b', 'C']]), { questions: [{ text: 'Q', options: ['a', 'b', 'c'], right: 2 }], problems: [] });
+});

@@ -100,10 +100,11 @@ export function questionsFrom(rows: string[][]): Found {
   const titles = rows[head];
   const question = titles.findIndex((c) => /^question/i.test(c) && !/\b(no|number)\b/i.test(c));
   const answer = titles.findIndex((c) => /^(correct|answer|ans|key)\b/i.test(c));
-  const columns = LETTERS.map((_, n) => titles.findIndex((c) => optionOf(c) === n)).filter((i) => i >= 0);
+  // A missing letter keeps its place, so an answer of B always means the column titled B.
+  const columns = LETTERS.map((_, n) => titles.findIndex((c) => optionOf(c) === n));
   return review(
-    rows.slice(head + 1).filter((r) => r[question] || columns.some((i) => r[i])).map((r) => {
-      const options = columns.map((i) => r[i] ?? '');
+    rows.slice(head + 1).filter((r) => r[question] || columns.some((i) => i >= 0 && r[i])).map((r) => {
+      const options = columns.map((i) => (i < 0 ? '' : r[i] ?? ''));
       while (options.length && !options[options.length - 1]) options.pop();
       const said = (r[answer] ?? '').trim();
       const letter = said.match(/^(?:option\s*)?[([]?([A-E])[)\].]?$/i);

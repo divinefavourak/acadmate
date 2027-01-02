@@ -70,8 +70,8 @@ export async function openBackup(from: string, to: Writable | string, licenceKey
     await file.close();
   }
   const key = await keyFrom(licenceKey, Buffer.from(header.salt, 'base64'));
-  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(header.iv, 'base64')).setAAD(start).setAuthTag(tag);
   try {
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(header.iv, 'base64')).setAAD(start).setAuthTag(tag);
     await pipeline(createReadStream(from, { start: start.length, end: size - TAG - 1 }), decipher, createGunzip(), typeof to === 'string' ? createWriteStream(to, { flags: 'wx' }) : to);
   } catch (err) {
     // A full disk is its own problem. Anything else means the key or the file is wrong, and they look the same.
