@@ -462,6 +462,7 @@ export class School {
 
   questionSets = (by: Session) => sets.listSets(this.db, by);
   questionSet = (by: Session, id: string) => sets.readSet(this.db, by, id);
+  ownPicture = (by: Session, id: string) => sets.pictureOf(this.db, by, id);
   addQuestionSet = (by: Session, input: { title: string; subject: string }) => sets.addSet(this.db, by, input, this.now());
   renameQuestionSet = (by: Session, id: string, input: { title: string; subject: string }) => sets.renameSet(this.db, by, id, input);
   removeQuestionSet = (by: Session, id: string) => sets.removeSet(this.db, by, id);
