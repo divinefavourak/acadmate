@@ -8,6 +8,8 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
+import AskAi from "@/app/components/ai/AskAi";
+import MoreQuestions from "@/app/components/ai/MoreQuestions";
 import Loader from "@/app/components/Loader";
 import { apiClient } from "@/lib/api/client";
 import { PremiumBadge } from "../../components/StudyBits";
@@ -114,6 +116,7 @@ export default function StudyTopicPage({ params }: { params: Promise<{ id: strin
             Back to {topic.subject.name}
           </Link>
         </div>
+        <MoreQuestions topicId={topic.id} topicName={topic.name} />
       </div>
     );
   }
@@ -194,6 +197,15 @@ export default function StudyTopicPage({ params }: { params: Promise<{ id: strin
           </div>
         )}
       </article>
+
+      {!noteLocked && (
+        <AskAi
+          key={note.id}
+          about={{ about: "notes", topicId: topic.id, noteId: note.id }}
+          title="Ask the AI about this"
+          starters={["Explain this more simply", "Give me an example", "What should I remember for the exam?"]}
+        />
+      )}
 
       {/* Stays in reach on phones while reading a long section. */}
       <div className="sticky bottom-0 z-10 -mx-4 px-4 py-3 sm:static sm:mx-0 sm:px-0 sm:py-0 flex items-center justify-between gap-3 border-t border-black/5 dark:border-white/10 sm:border-0 bg-slate-50/90 dark:bg-navy-950/90 sm:bg-transparent backdrop-blur sm:backdrop-blur-none pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-8">
