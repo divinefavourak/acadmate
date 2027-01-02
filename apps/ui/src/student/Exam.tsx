@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import MathText from '@/app/components/MathText';
-import { api } from '../api';
+import { api, device } from '../api';
 import { Brand, Dialog, Notice, clock, many, useAction, usePoll } from '../ui';
 import { answersKey, sendLast, sendLate, useAnswers } from './answers';
 import { subjectsOf } from './subjects';
@@ -57,7 +57,9 @@ export function ExamScreen({ id, me, own = false, onLost, onExit, onLeave }: { i
     );
   }
 
-  if (!s || over) return <Centre><h1>One moment…</h1>{state.error && <Notice>{state.error}</Notice>}</Centre>;
+  // Android's back button needs one while the paper loads. In a school, the student waits here.
+  const back = own && !over && <div className="row"><button data-back onClick={onExit}>Back</button></div>;
+  if (!s || over) return <Centre><h1>One moment…</h1>{state.error && <Notice>{state.error}</Notice>}{back}</Centre>;
   if (s.submitted || s.phase === 'ended') {
     return (
       <Centre>
@@ -82,6 +84,7 @@ export function ExamScreen({ id, me, own = false, onLost, onExit, onLeave }: { i
         <p className="lead">{s.waiting ? 'The exam has started. Wait for your teacher to let you in.' : s.phase === 'signin' ? 'You’re signed in. The exam will open here by itself when your teacher starts it.' : s.phase === 'paused' ? 'The exam is paused. Your answers and your time are safe. Wait for your teacher to continue.' : 'Getting your questions…'}</p>
         <p className="facts">{many(s.questions, 'question')} · {many(s.minutes, 'minute')}</p>
         {(trouble || state.error) && <Notice>{state.error || trouble}</Notice>}
+        {back}
       </Centre>
     );
   }
@@ -121,6 +124,9 @@ function Writing({ id, me, state, paper, offline, onSent, onExit }: { id: string
   useEffect(() => { window.acadmatePc?.lock(true); return () => window.acadmatePc?.lock(false); }, []);
   const main = useRef<HTMLDivElement>(null);
   useEffect(() => { main.current?.scrollTo(0, 0); places.current.set(subject.id, at); }, [at]);
+  // On a phone the subjects don't all fit, and Next can move to one out of sight.
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => { tabs.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [subject.id]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -152,15 +158,15 @@ function Writing({ id, me, state, paper, offline, onSent, onExit }: { id: string
         <span className="who">{me.name}</span>
         <span className={`save ${unsaved || offline ? 'late' : ''}`} role="status">{offline || unsaved ? 'Saving…' : 'All answers saved'}</span>
         <span className={`time ${left < 300_000 ? 'low' : ''}`} role="timer" aria-label="Time left">{clock(left)}</span>
-        {onExit && <button disabled={closed || busy} onClick={() => run(async () => { if (!(await settle())) throw new Error('Some answers aren’t saved yet. Try again in a moment.'); onExit(); })}>Save and leave</button>}
+        {onExit && <button data-back disabled={closed || busy} onClick={() => run(async () => { if (!(await settle())) throw new Error('Some answers aren’t saved yet. Try again in a moment.'); onExit(); })}>Save and leave</button>}
         <button className="stop" disabled={closed} onClick={ask}>Submit</button>
       </header>
       {offline && !own && <Notice kind="info">This computer has lost the main computer. Keep answering. Your answers are kept here and will be sent when it comes back.</Notice>}
       {error && !asking && <Notice>{error}</Notice>}
-      {refused && !closed && <Notice>{own ? 'Your answers aren’t being saved. Check that this computer has space, then close Acadmate and open it again.' : 'The main computer isn’t accepting your answers. Raise your hand.'}</Notice>}
+      {refused && !closed && <Notice>{own ? `Your answers aren’t being saved. Check that this ${device()} has space, then close Acadmate and open it again.` : 'The main computer isn’t accepting your answers. Raise your hand.'}</Notice>}
       {offline && own && <Notice>Acadmate has stopped. Close it and open it again. Your answers are safe.</Notice>}
       {subjects.length > 1 && (
-        <nav className="subjects" aria-label="Subjects">
+        <nav ref={tabs} className="subjects" aria-label="Subjects">
           {subjects.map((x) => <button key={x.id} aria-current={x.id === subject.id ? 'true' : undefined} onClick={() => openSubject(x)}>{x.name}<small>{answered(x)} of {x.to - x.from}<span className="hide"> answered</span></small></button>)}
         </nav>
       )}

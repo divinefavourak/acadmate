@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, AT_MAIN_PC } from '../api';
 import { Dialog, Notice, useAction } from '../ui';
-import { AT_MAIN_PC } from './Backups';
-import type { StaffMe } from './Staff';
 
 export interface UpdatesView {
   version: string;
@@ -17,7 +15,7 @@ export interface UpdatesView {
 
 const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
 
-export function UpdatesPanel({ me, own = false, updates: u, addresses, refresh }: { me: Pick<StaffMe, 'token'>; /** A student's own computer. */ own?: boolean; updates: UpdatesView; addresses: string[]; refresh: () => void }) {
+export function UpdatesPanel({ me, own = false, updates: u, addresses, refresh }: { me: { token: string }; /** A student's own computer. */ own?: boolean; updates: UpdatesView; addresses: string[]; refresh: () => void }) {
   const action = useAction();
   const [asking, setAsking] = useState(false);
   const [closing, setClosing] = useState(false);

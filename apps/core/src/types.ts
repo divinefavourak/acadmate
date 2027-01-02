@@ -58,3 +58,6 @@ export class EngineError extends Error {
     this.code = code;
   }
 }
+
+/** Object.hasOwn, which older phones don't have. */
+export const has = (of: object, key: string): boolean => Object.prototype.hasOwnProperty.call(of, key);

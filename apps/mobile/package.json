@@ -1,0 +1,37 @@
+{
+  "name": "acadmate-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Acadmate for Android",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-timeout=60000 \"test/*.test.ts\"",
+    "sync": "cap sync android"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@fontsource/outfit": "^6.0.1",
+    "@noble/ed25519": "^3.3.0",
+    "katex": "^0.16.47",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-katex": "^3.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/react-katex": "^3.0.4",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "5.9",
+    "vite": "^7.3.8"
+  }
+}

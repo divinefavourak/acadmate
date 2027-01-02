@@ -9,7 +9,7 @@ import { mark, type Result, type Tally } from './marking.ts';
 import { openPack } from './pack.ts';
 import { drawMock, drawPractice } from './papers.ts';
 import { forStudent, orderFor } from './student-paper.ts';
-import { EngineError, type PackContents, type PackQuestion } from './types.ts';
+import { EngineError, has, type PackContents, type PackQuestion } from './types.ts';
 
 const DAY_MS = 24 * 60 * 60_000;
 const SILENT_MS = 60_000;
@@ -75,6 +75,9 @@ export interface PersonalOptions {
   /** Counts on by itself, whatever the date is set to. */
   ticks?: () => number;
   pollMs?: number;
+  /** This `fetch` answers only once everything has arrived, so nobody can tell slow from stopped. It must give up by itself. */
+  arrivesWhole?: boolean;
+  silentMs?: number;
 }
 
 const fail = (code: string, message: string) => new EngineError(code, message);
@@ -296,7 +299,8 @@ export class Personal {
   private async download(pack: PackInfo): Promise<Uint8Array<ArrayBuffer>> {
     if (!Number.isInteger(pack.size) || pack.size < 29 || pack.size > BIGGEST_PACK) throw fail('pack-damaged', `${pack.subject.name} can’t be downloaded. Update the app.`);
     const stop = new AbortController();
-    let timer = setTimeout(() => stop.abort(), SILENT_MS);
+    const giveUp = () => (this.o.arrivesWhole ? undefined : setTimeout(() => stop.abort(), this.o.silentMs ?? SILENT_MS));
+    let timer = giveUp();
     try {
       const res = await this.send(`/app/packs/${encodeURIComponent(pack.id)}`, { headers: { 'x-device': this.token }, signal: stop.signal });
       const data = new Uint8Array(pack.size);
@@ -306,7 +310,7 @@ export class Personal {
         const { done, value } = await parts.read().catch(() => { throw offline(); });
         if (done) break;
         clearTimeout(timer);
-        timer = setTimeout(() => stop.abort(), SILENT_MS);
+        timer = giveUp();
         if (at + value.length > pack.size) { at = pack.size + 1; break; }
         data.set(value, at);
         at += value.length;
@@ -408,7 +412,7 @@ export class Personal {
       const topics = new Map(pack.topics.map((t) => [t.id, t]));
       return pack.questions.map((q) => [q.id, (): Asked => ({
         ...q, subject: { id: pack.subject.id, name: pack.subject.name }, topic: topics.get(q.topicId ?? '') ?? null,
-        picture: q.image && Object.hasOwn(pack.images, q.image) ? pack.images[q.image] : null,
+        picture: q.image && has(pack.images, q.image) ? pack.images[q.image] : null,
       })] as const);
     }));
     const paper = drawn.questionIds.map((q) => asked.get(q)!());
@@ -586,12 +590,18 @@ export class Personal {
   private save = (name: string, value: string) => this.o.store.set(name, value);
 
   private async ask<T>(path: string, o: { headers?: Record<string, string>; body?: unknown }): Promise<T> {
-    const res = await this.send(path, {
-      method: o.body ? 'POST' : 'GET', headers: { ...(o.body ? { 'content-type': 'application/json' } : {}), ...o.headers },
-      body: o.body ? JSON.stringify(o.body) : undefined, signal: AbortSignal.timeout(30_000),
-    });
-    // A WiFi sign-in page answers everything with itself.
-    return (await res.json().catch(() => { throw offline(); })) as T;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 30_000);
+    try {
+      const res = await this.send(path, {
+        method: o.body ? 'POST' : 'GET', headers: { ...(o.body ? { 'content-type': 'application/json' } : {}), ...o.headers },
+        body: o.body ? JSON.stringify(o.body) : undefined, signal: stop.signal,
+      });
+      // A WiFi sign-in page answers everything with itself.
+      return (await res.json().catch(() => { throw offline(); })) as T;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async send(path: string, init: RequestInit): Promise<Response> {

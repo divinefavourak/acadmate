@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, api, upload } from '../api';
+import { ApiError, api, upload, AT_MAIN_PC } from '../api';
 import { Dialog, Field, Form, Notice, many, useAction } from '../ui';
 import type { StaffMe } from './Staff';
 
@@ -13,8 +13,6 @@ export interface BackupsView {
   problem: string;
 }
 
-/** The server takes these only from the main computer itself. */
-export const AT_MAIN_PC = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const when = (at: number) => new Date(at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 /** Shown above every page, because nobody opens the School page just to look. */

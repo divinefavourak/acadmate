@@ -1,0 +1,63 @@
+name: Build Android app
+
+# Builds the app, then uses it on an Android emulator as a student would, with a pretend website.
+# The app for trying on a real phone is attached to the run for 14 days.
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['apps/**', 'app/components/MathText.tsx', 'lib/passage.ts', 'lib/textTable.ts', '.github/workflows/build-android.yml']
+  pull_request:
+    paths: ['apps/mobile/**', 'apps/core/**', 'apps/ui/**', 'app/components/MathText.tsx', 'lib/passage.ts', 'lib/textTable.ts', '.github/workflows/build-android.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run typecheck
+      - name: Build the app for a real phone
+        run: |
+          npm run build
+          npx cap sync android
+          (cd android && ./gradlew --no-daemon -q assembleDebug)
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Acadmate-test.apk"
+          ls -lh "$RUNNER_TEMP/Acadmate-test.apk"
+      - name: Use the app on an emulator
+        run: bash check/emulator.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: Android-screens
+          path: ${{ runner.temp }}/check/*.png
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: Acadmate-Android
+          path: ${{ runner.temp }}/Acadmate-test.apk
+          if-no-files-found: error
+          retention-days: 14
