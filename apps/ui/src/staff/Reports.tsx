@@ -36,7 +36,11 @@ function OneClass({ id, me, onStudent }: { id: string; me: StaffMe; onStudent: (
   if (!r) return error ? <Notice>{error}</Notice> : <p>One moment…</p>;
   if (!r.exams.length) return <p className="lead">Nobody in {r.name} has finished an exam yet.</p>;
   const order = [...r.students].sort((a, b) => (b.average ?? -1) - (a.average ?? -1) || a.name.localeCompare(b.name));
-  const save = () => saveSheet(`${r.name} report`, [['Student', 'Admission number', 'Exams', 'Average (%)'], ...order.map((s) => [s.name, s.admissionNo, s.exams, s.average])]);
+  const tally = (t: Tally) => [t.name, t.correct, t.total, percent(t)];
+  const save = () => saveSheet(`${r.name} report`, [['Student', 'Admission number', 'Exams', 'Average (%)'], ...order.map((s) => [s.name, s.admissionNo, s.exams, s.average]),
+    [], ['Exam', 'Date', 'Sat it', 'Average (%)'], ...r.exams.map((e) => [e.title, day(e.at), e.sat, e.average]),
+    [], ['Subject', 'Right', 'Out of', 'Right (%)'], ...r.subjects.map(tally),
+    ...(r.weakTopics.length ? [[], ['Topic to revise', 'Right', 'Out of', 'Right (%)'], ...r.weakTopics.map(tally)] : [])]);
   const students = (buttons: boolean) => (
     <table><thead><tr><th>Student</th><th>Exams</th><th>Average</th>{buttons && <th><span className="hide">Actions</span></th>}</tr></thead>
       <tbody>{order.map((s) => <tr key={s.id}><td>{s.name}<small>{s.admissionNo}</small></td><td>{s.exams}</td><td>{s.average === null ? '' : <b>{s.average}%</b>}</td>{buttons && <td className="acts"><button onClick={() => onStudent(s.id)}>Report</button></td>}</tr>)}</tbody></table>

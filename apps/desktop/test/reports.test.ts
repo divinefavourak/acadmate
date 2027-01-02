@@ -24,6 +24,7 @@ test('reports on a class, a student and each question, from finished exams only'
   };
   const first = await sit();
   assert.equal((await get(`/api/exams/${first}/questions`)).data.code, 'wrong-phase');
+  assert.equal((await get(`/api/exams/${first}/pictures/mth-JAMB-0`)).data.code, 'wrong-phase');
   for (const i of [0, 1]) s.school.submitFor(first, s.people[i].id);
   s.school.end(first);
   const second = await sit();
