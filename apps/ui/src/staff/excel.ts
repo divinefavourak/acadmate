@@ -23,7 +23,8 @@ function decode(data: Uint8Array): string {
 
 export function readCsv(text: string): string[][] {
   // Not only the first line, which may be just the school's name.
-  const top = text.split(/[\r\n]+/, 20).join('\n');
+  // Nor inside quotes: "Obi, Ada, Chi" says nothing about a file that uses semicolons.
+  const top = text.slice(0, 50_000).replace(/"[^"]*"/g, '').split(/[\r\n]+/, 20).join('\n');
   const between = ['\t', ';', ','].map((c) => [c, top.split(c).length] as const).sort((a, b) => b[1] - a[1])[0][0];
   const rows: string[][] = [[]];
   let cell = '';
