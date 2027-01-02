@@ -27,6 +27,8 @@ test('imports a school list, moves students up, and keeps their PINs', async (t)
   }
   assert.deepEqual((await send(list)).data, { added: 0, changed: 0, same: 3, newClasses: [], slips: [] });
 
+  const long = Array.from({ length: 5000 }, (_, i) => ({ admissionNo: `${i}`.padStart(40, '0'), name: 'Adá '.repeat(30).trim(), className: 'C'.repeat(60) }));
+  assert.equal((await send(long, true)).data.added, 5000, 'the longest list allowed fits in one request');
   assert.equal((await send(list, false, s.teacher)).status, 403);
   assert.equal((await send([list[0], { ...list[0], admissionNo: 'SS3/0' }])).data.code, 'bad-list');
   assert.equal((await send([list[0], { admissionNo: 'X', name: '', className: 'Z' }])).data.code, 'bad-text');
