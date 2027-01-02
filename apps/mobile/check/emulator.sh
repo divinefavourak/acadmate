@@ -33,4 +33,4 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 # The phone's own 127.0.0.1 then reaches the pretend website here.
 adb reverse tcp:4798 tcp:4798
 adb shell am start -n ng.com.acadmate.app/.MainActivity
-node check/app.ts "$FOLDER" "$WEBSITE" || { adb logcat -d | grep -iE 'capacitor|chromium|AndroidRuntime' | tail -60; exit 1; }
+timeout -k 10 600 node check/app.ts "$FOLDER" "$WEBSITE" || { timeout 30 adb logcat -d | grep -iE 'capacitor|chromium|AndroidRuntime' | tail -60; exit 1; }
