@@ -40,7 +40,9 @@ export async function api<T = unknown>(method: 'GET' | 'POST', path: string, o: 
 /** Copied both ways, as it would be over a network, so the page and the engine never share a list. */
 async function ask<T>(answer: Here, method: 'GET' | 'POST', path: string, body: unknown): Promise<T> {
   try {
-    return JSON.parse(JSON.stringify((await answer(method, path, JSON.parse(JSON.stringify(body ?? {})))) ?? { ok: true })) as T;
+    const given = await answer(method, path, JSON.parse(JSON.stringify(body ?? {})));
+    // null is an answer: there is nothing to show.
+    return JSON.parse(JSON.stringify(given === undefined ? { ok: true } : given)) as T;
   } catch (err) {
     const { code, message } = err as { code?: unknown; message: string };
     if (typeof code === 'string' && err instanceof Error && err.name === 'EngineError') throw new ApiError(code, message);

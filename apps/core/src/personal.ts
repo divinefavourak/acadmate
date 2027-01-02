@@ -256,6 +256,8 @@ export class Personal {
     const userId = this.pass?.userId;
     if (!this.token || !userId) return;
     for (const { id } of (await this.o.store.attempts(userId)).filter(this.toSend)) {
+      // An answer taken just in time may still be saving.
+      await this.turns.get(id);
       const a = await this.o.store.attempt(id);
       // They may have unlinked, or someone else linked, since.
       if (!a || this.closed || this.pass?.userId !== userId || !this.token) return;

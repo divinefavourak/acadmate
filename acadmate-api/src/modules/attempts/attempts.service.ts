@@ -71,7 +71,8 @@ export class AttemptsService {
           data: {
             userId: user.id, appAttemptId: attempt.id, mode, status: 'SUBMITTED', startedAt, submittedAt, createdAt: startedAt,
             subjectId: mode === 'PRACTICE' ? asked[0].subjectId : null,
-            durationMinutes: Math.max(1, Math.round((attempt.limitMs ?? attempt.usedMs) / 60_000)), totalQuestions: asked.length,
+            // The time they used: a paper can be left and finished days later, and the results page shows no more than this.
+            durationMinutes: Math.max(1, Math.ceil(attempt.usedMs / 60_000)), totalQuestions: asked.length,
             questions: { createMany: { data: asked.map((q, position) => ({ questionId: q.id, position })) } },
             userAnswers: { createMany: { data: answers } },
           },
