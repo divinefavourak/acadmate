@@ -109,3 +109,4 @@ table{width:100%;border-collapse:collapse;background:var(--paper);border:1px sol
 .why{margin-top:18px;background:var(--soft);border-radius:12px;padding:16px 20px;font-size:18px}.why b{display:block;margin-bottom:4px}
 .own img{display:block;max-width:100%;max-height:300px;margin:10px 0}.own .passage{background:var(--soft)}
 .marked{list-style:none;padding:0;display:grid;gap:6px}.marked li{display:flex;gap:12px;align-items:baseline;padding:8px 14px;border:1px solid var(--line);border-radius:9px}.marked .right{background:#dcf6ec;border-color:#6bcba8;color:inherit;font-weight:400}.marked .wrong{background:#fdecec;border-color:#e8a5a5}
+.exam>.sheet{flex:1;min-height:0}
