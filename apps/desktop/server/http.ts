@@ -7,8 +7,8 @@ import { addresses } from './machine.ts';
 import type { Pc, School, Session } from './school.ts';
 
 const MAX_BODY = 1024 * 1024;
-/** A whole school's list, with every name as long as it may be. Only for signed-in admins. */
-const MAX_ADMIN_BODY = 8 * MAX_BODY;
+/** A whole school's list, or a long set of questions. Only for signed-in staff. */
+const MAX_STAFF_BODY = 8 * MAX_BODY;
 
 interface Call {
   school: School;
@@ -160,7 +160,7 @@ async function handle(school: School, licensing: Licensing | null, backups: Back
     const address = req.socket.remoteAddress ?? 'unknown';
     const pc = { address, pcId: String(req.headers['x-pc-id'] ?? '').slice(0, 64) || address };
     // A backup is a file, and is read as it comes in.
-    const body = req.method === 'POST' && route.run !== restore ? await readBody(req, route.who === 'admin' ? MAX_ADMIN_BODY : MAX_BODY) : {};
+    const body = req.method === 'POST' && route.run !== restore ? await readBody(req, route.who === 'admin' || route.who === 'staff' ? MAX_STAFF_BODY : MAX_BODY) : {};
     return route.run({ school, licensing, backups, req, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', who: who!, pc, token });
   }
   throw new EngineError('not-found', 'Not found.');
