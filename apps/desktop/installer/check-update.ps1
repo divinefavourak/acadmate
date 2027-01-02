@@ -51,13 +51,24 @@ $found = (Send Get '/updates' $null $token).newer.version
 if ($found -ne $version) { throw "Found version '$found' instead of $version" }
 Send Post '/updates/download' @{} $token | Out-Null
 WaitFor 'the download' 90 { (Send Get '/updates' $null $token).ready }
-if ((Invoke-WebRequest http://localhost:4700/setup -Method Head -UseBasicParsing).Headers['Content-Disposition'] -notmatch [regex]::Escape($new.Name)) { throw 'Student PCs cannot get the installer' }
+if ((Invoke-WebRequest http://localhost:4700/setup/app -Method Head -UseBasicParsing).Headers['Content-Disposition'] -notmatch [regex]::Escape($new.Name)) { throw 'Student PCs cannot get the installer' }
 Send Post '/updates/install' @{} $token | Out-Null
 
 # The new one opens by itself, with the school still there. It has no release key of this check, so ask Windows for its version.
 WaitFor 'the new version to be installed' 120 { (Get-Item $exe).VersionInfo.ProductVersion -like "$version*" }
 WaitFor 'the new version to open' 60 { (Send Get '/hello').app -eq 'acadmate' }
 if ((Send Get '/hello').needsSetup) { throw 'The school was lost in the update' }
+
+# Old computers open the exam in Chrome. This machine has Chrome, so it can try the shortcut.
+$file = "$work\Acadmate-Exam-Shortcut.cmd"
+Invoke-WebRequest http://localhost:4700/setup/old -OutFile $file -UseBasicParsing
+cmd /c "`"$file`" < nul"
+$link = "$([Environment]::GetFolderPath('Desktop'))\Acadmate Exam.lnk"
+if (-not (Test-Path $link)) { throw 'The shortcut for old computers was not made' }
+Start-Process $link
+WaitFor 'Chrome to open the exam full screen' 60 { Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match '--kiosk http://[\w.-]+:4700/' -and $_.CommandLine -match 'Acadmate Exam\\Chrome' } }
+Write-Host 'The shortcut for old computers opens the exam in Chrome.'
+
 if (!(Send Post '/staff/sign-in' @{ username = 'check'; password = $pw }).token) { throw 'The admin cannot sign in after the update' }
 
 Get-Process Acadmate -ErrorAction SilentlyContinue | Stop-Process -Force

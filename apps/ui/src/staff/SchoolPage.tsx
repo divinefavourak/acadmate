@@ -79,7 +79,7 @@ export function SchoolPage({ me, pc, error, refresh, backups, refreshBackups, on
           <section className="panel">
             <h2>Student computers</h2>
             <p>Open Acadmate on each one and choose <b>Student computer</b>. It finds this computer by itself.</p>
-            {pc.addresses.length > 0 && <><p>On an old computer, open Chrome and type:</p>{pc.addresses.map((a) => <p className="address" key={a}>{a.replace('http://', '')}</p>)}</>}
+            {pc.addresses.length > 0 && <><p>On a computer with Windows 7 or 8, open a browser, type this, and follow the steps:</p>{pc.addresses.map((a) => <p className="address" key={a}>{a.replace('http://', '')}/setup</p>)}<p><small>Students can close the exam window on these computers, so keep an eye on them.</small></p></>}
             {!pc.addresses.length && <Notice>This computer is not on a network, so student computers can’t reach it.</Notice>}
           </section>
         </div>
