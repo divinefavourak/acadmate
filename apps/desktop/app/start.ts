@@ -5,6 +5,7 @@ declare const acadmatePc: {
   config: () => Promise<Config>;
   search: () => Promise<Found[]>;
   beMain: () => Promise<string>;
+  beOwn: () => Promise<string>;
   beStudent: (server: string) => Promise<string>;
   forget: () => Promise<void>;
 };
@@ -55,11 +56,13 @@ async function connect(server: string): Promise<void> {
   problem(await acadmatePc.beStudent(server));
 }
 
-get('main').onclick = async () => {
-  get<HTMLButtonElement>('main').disabled = true;
-  problem(await acadmatePc.beMain());
-  get<HTMLButtonElement>('main').disabled = false;
-};
+for (const [id, be] of [['main', acadmatePc.beMain], ['own', acadmatePc.beOwn]] as const) {
+  get(id).onclick = async () => {
+    get<HTMLButtonElement>(id).disabled = true;
+    problem(await be());
+    get<HTMLButtonElement>(id).disabled = false;
+  };
+}
 get('student').onclick = () => { problem(''); void look(null); };
 get('back').onclick = async () => {
   looking = false;

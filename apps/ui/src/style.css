@@ -96,3 +96,16 @@ table{width:100%;border-collapse:collapse;background:var(--paper);border:1px sol
 @media(max-width:900px){.split,.pair{grid-template-columns:minmax(0,1fr)}.wide{overflow-x:auto}.bar{flex-wrap:wrap}}
 .paper{display:none}
 @media print{#root{display:none}.paper{display:block;max-height:none;overflow:visible}.slips.paper>div{display:inline-block;width:31.5%;margin:0 .8% 10px;break-inside:avoid;vertical-align:top}body{background:#fff}html,body{height:auto}.sheet-print{font-size:12px}.sheet-print table{width:calc(100% - 2px)}.sheet-print h1{font-size:20px;margin-bottom:10px}.sheet-print th,.sheet-print td{padding:4px 7px;font-size:12px}.sheet-print tr{break-inside:avoid}.sheet-print thead{display:table-header-group}.sheet-print p,.sheet-print h2{margin:10px 0}.sheet-print h2{font-size:15px}.sheet-print .bar-row{grid-template-columns:220px 50px 1fr;margin-top:4px;font-size:12px}.sheet-print .bar-row i{display:none}.sheet-print .bar-row small{grid-column:auto;font-size:12px}}
+
+/* A student's own computer */
+.code{font-size:clamp(34px,5vw,46px);font-weight:600;letter-spacing:.06em;font-variant-numeric:tabular-nums;background:var(--tint);color:var(--navy);border-radius:12px;padding:14px 20px;text-align:center;white-space:nowrap}
+.panel .steps{margin:18px 0 0;padding-left:22px}.panel p+.row,.panel button.main+p,.panel form+p{margin-top:14px}.steps li+li{margin-top:6px}
+.between{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line)}.panel p.between+p.between{margin-top:0}.between small{text-align:right}
+.choices.one{grid-template-columns:1fr;max-height:46vh;overflow-y:auto;margin:16px 0}
+.panel h1+p{margin-top:10px}.panel h1+.tabs{margin-top:16px}.panel .tabs+.lead{margin:12px 0 20px}
+.score{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px}.score strong{font-size:60px;line-height:1;color:var(--deep)}.score p{font-size:18px}
+.options .right,.options .right:hover{border-color:var(--mint);background:#dcf6ec}.options .wrong,.options .wrong:hover{border-color:var(--red);background:#fdecec}.options .rest{opacity:.75}.options .right,.options .wrong,.options .rest{cursor:default}
+.options em,.marked em{margin-left:auto;font-style:normal;font-weight:600;font-size:15px;white-space:nowrap}
+.why{margin-top:18px;background:var(--soft);border-radius:12px;padding:16px 20px;font-size:18px}.why b{display:block;margin-bottom:4px}
+.own img{display:block;max-width:100%;max-height:300px;margin:10px 0}.own .passage{background:var(--soft)}
+.marked{list-style:none;padding:0;display:grid;gap:6px}.marked li{display:flex;gap:12px;align-items:baseline;padding:8px 14px;border:1px solid var(--line);border-radius:9px}.marked .right{background:#dcf6ec;border-color:#6bcba8;color:inherit;font-weight:400}.marked .wrong{background:#fdecec;border-color:#e8a5a5}

@@ -17,7 +17,7 @@ export const FOLDER = process.env.ACADMATE_FOLDER ?? (process.platform === 'win3
 
 export interface Config {
   /** What this PC is for. Null until someone chooses. */
-  mode: 'main' | 'student' | null;
+  mode: 'main' | 'student' | 'own' | null;
   /** The main PC a student PC last used, such as http://192.168.1.5:4700 */
   server: string | null;
 }
@@ -27,7 +27,7 @@ const file = join(FOLDER, 'config.json');
 export function readConfig(): Config {
   try {
     const c = JSON.parse(readFileSync(file, 'utf8'));
-    return { mode: c.mode === 'main' || c.mode === 'student' ? c.mode : null, server: tidyServer(c.server) };
+    return { mode: ['main', 'student', 'own'].includes(c.mode) ? c.mode : null, server: tidyServer(c.server) };
   } catch {
     return { mode: null, server: null };
   }

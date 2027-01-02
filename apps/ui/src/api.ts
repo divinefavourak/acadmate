@@ -48,7 +48,7 @@ async function send<T>(path: string, timeout: number, how: RequestInit): Promise
     return data as T;
   } catch (err) {
     if (err instanceof ApiError) throw err;
-    throw new ApiError(OFFLINE, 'This computer can’t reach the main computer.');
+    throw new ApiError(OFFLINE, location.pathname === '/own' ? 'Acadmate has stopped. Close it and open it again. Your answers are safe.' : 'This computer can’t reach the main computer.');
   } finally {
     clearTimeout(timer);
   }

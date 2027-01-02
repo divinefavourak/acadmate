@@ -1,23 +1,28 @@
-/** The Windows app. One install does both jobs: the school's main PC, or a student's PC. */
+/** The Windows app. One install does every job: a school's main PC, its student PCs, or a student's own PC. */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { BrowserWindow, Menu, app, dialog, ipcMain, net, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, net, powerSaveBlocker, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { EngineError } from '../../core/src/index.ts';
 import { search } from '../server/discovery.ts';
 import { machineId } from '../server/machine.ts';
+import { OWN_PORT, startOwn, type RunningOwn } from '../server/own.ts';
 import { PORT, startSchool, type Running } from '../server/start.ts';
-import { API, FOLDER, LICENCE_KEY, RELEASES, RELEASE_KEY, readConfig, saveConfig, tidyServer } from './config.ts';
+import { API, FOLDER, LICENCE_KEY, RELEASES, RELEASE_KEY, readConfig, saveConfig, tidyServer, type Config } from './config.ts';
 
 const HERE = import.meta.dirname;
 const START = join(HERE, 'start.html');
 const START_URL = pathToFileURL(START).href;
 const MAIN = `http://localhost:${PORT}`;
+const OWN = `http://localhost:${OWN_PORT}`;
+/** Where a student types the code. Fixed, so a page can't open anything else. */
+const LINK_PAGE = 'https://acadmate.com.ng/link';
 
 let window: BrowserWindow | null = null;
 let running: Running | null = null;
+let own: RunningOwn | null = null;
 let locked = false;
 let leaving = false;
 /** Goes up with each choice on the start page, so a slow answer to an old one is ignored. */
@@ -36,11 +41,11 @@ else {
 
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', (event) => {
-  if (!running) return;
+  const was = running ?? own;
+  if (!was) return;
   // Let the database close first.
   event.preventDefault();
-  const was = running;
-  running = null;
+  running = own = null;
   void was.stop().finally(() => app.quit());
 });
 
@@ -49,8 +54,10 @@ async function open(): Promise<void> {
   session.defaultSession.setPermissionRequestHandler((_page, _what, answer) => answer(false));
   const config = readConfig();
   if (config.mode === 'main') await startMain();
+  if (config.mode === 'own') await startMine();
   makeWindow();
   if (config.mode === 'main') await window!.loadURL(`${MAIN}/staff`);
+  else if (config.mode === 'own') await window!.loadURL(`${OWN}/own`);
   else await showStart();
 }
 
@@ -61,23 +68,40 @@ async function startMain(): Promise<void> {
       folder: FOLDER,
       ui: join(HERE, 'ui'),
       licence: { api: API, publicKey: LICENCE_KEY, machineId: machineId(), machineName: hostname(), appVersion: app.getVersion(), fetch: net.fetch as typeof fetch },
-      updates: RELEASE_KEY ? { url: RELEASES, publicKey: RELEASE_KEY, version: app.getVersion(), folder: join(app.getPath('userData'), 'updates'), install, fetch: net.fetch as typeof fetch } : null,
+      updates: updatesFrom(),
     });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') throw new Error('Acadmate is already open in another Windows account on this computer. Close it there first.');
-    throw err;
+    throw portTaken(err);
   }
   // A sleeping main PC would cut off the whole room.
   powerSaveBlocker.start('prevent-app-suspension');
 }
 
+/** Kept in this Windows account, so brothers and sisters sharing a PC each have their own. */
+async function startMine(): Promise<void> {
+  if (own) return;
+  try {
+    own = await startOwn({
+      folder: join(app.getPath('userData'), 'practice'),
+      ui: join(HERE, 'ui'),
+      engine: { api: API, publicKey: LICENCE_KEY, deviceName: hostname(), appVersion: app.getVersion(), fetch: net.fetch as typeof fetch },
+      updates: updatesFrom(),
+    });
+  } catch (err) {
+    throw portTaken(err);
+  }
+}
+
+const updatesFrom = () => (RELEASE_KEY ? { url: RELEASES, publicKey: RELEASE_KEY, version: app.getVersion(), folder: join(app.getPath('userData'), 'updates'), install, fetch: net.fetch as typeof fetch } : null);
+const portTaken = (err: unknown) => ((err as NodeJS.ErrnoException).code === 'EADDRINUSE' ? new Error('Acadmate is already open in another Windows account on this computer. Close it there first.') : err);
+
 /** Windows asks for permission first. Saying no leaves everything as it was. */
 async function install(file: string): Promise<void> {
   if (process.platform !== 'win32') throw new EngineError('not-windows', 'Updates install on Windows only.');
-  const shell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const powershell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const start = "try { Start-Process -FilePath $env:ACADMATE_SETUP -ArgumentList '--updated','/S','--force-run' -Verb RunAs -ErrorAction Stop } catch { exit 1 }";
   const code = await new Promise<number | null>((done) => {
-    const asking = spawn(shell, ['-NoProfile', '-NonInteractive', '-Command', start], { env: { ...process.env, ACADMATE_SETUP: file }, windowsHide: true, stdio: 'ignore' });
+    const asking = spawn(powershell, ['-NoProfile', '-NonInteractive', '-Command', start], { env: { ...process.env, ACADMATE_SETUP: file }, windowsHide: true, stdio: 'ignore' });
     asking.once('error', () => done(null));
     asking.once('exit', done);
   });
@@ -135,7 +159,7 @@ const showStart = async () => window?.loadFile(START);
 function isOurs(url: string): boolean {
   const { mode, server } = readConfig();
   try {
-    return new URL(url).origin === (mode === 'main' ? MAIN : server);
+    return new URL(url).origin === (mode === 'main' ? MAIN : mode === 'own' ? OWN : server);
   } catch {
     return false;
   }
@@ -156,6 +180,10 @@ const fromStart = (event: IpcMainInvokeEvent) => {
   if (event.senderFrame?.url.split(/[?#]/)[0] !== START_URL) throw new Error('not allowed');
 };
 
+/** This PC does that job, and its own page is asking. */
+const fromPage = (event: IpcMainEvent | IpcMainInvokeEvent, mode: Config['mode']) =>
+  readConfig().mode === mode && event.senderFrame === window?.webContents.mainFrame && isOurs(event.senderFrame?.url ?? '');
+
 ipcMain.handle('config', (event) => {
   fromStart(event);
   return readConfig();
@@ -174,6 +202,18 @@ ipcMain.handle('be-main', async (event) => {
   }
   saveConfig({ mode: 'main', server: null });
   await window?.loadURL(`${MAIN}/staff`);
+  return '';
+});
+ipcMain.handle('be-own', async (event) => {
+  fromStart(event);
+  choice++;
+  try {
+    await startMine();
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+  saveConfig({ mode: 'own', server: null });
+  await window?.loadURL(`${OWN}/own`);
   return '';
 });
 ipcMain.handle('be-student', async (event, typed: unknown) => {
@@ -198,12 +238,24 @@ ipcMain.handle('forget', (event) => {
   saveConfig({ mode: null, server: null });
 });
 ipcMain.handle('pick-folder', async (event) => {
-  if (readConfig().mode !== 'main' || event.senderFrame !== window?.webContents.mainFrame || !isOurs(event.senderFrame?.url ?? '')) throw new Error('not allowed');
+  if (!fromPage(event, 'main')) throw new Error('not allowed');
   const { filePaths } = await dialog.showOpenDialog(window!, { title: 'Choose where backups go', properties: ['openDirectory', 'createDirectory'] });
   return filePaths[0] ?? '';
 });
 ipcMain.on('lock', (event, on: unknown) => {
-  if (readConfig().mode === 'student' && event.senderFrame === window?.webContents.mainFrame && isOurs(event.senderFrame?.url ?? '')) lock(on === true);
+  if (fromPage(event, 'student')) lock(on === true);
+});
+ipcMain.on('open-link', (event) => {
+  if (fromPage(event, 'own')) void shell.openExternal(LINK_PAGE);
+});
+/** Chosen by mistake on a school's computer. */
+ipcMain.on('start-over', (event) => {
+  if (!fromPage(event, 'own')) return;
+  choice++;
+  saveConfig({ mode: null, server: null });
+  const was = own;
+  own = null;
+  void was?.stop().finally(showStart);
 });
 
 function stopWith(err: unknown): void {

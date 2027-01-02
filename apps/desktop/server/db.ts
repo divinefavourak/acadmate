@@ -65,17 +65,17 @@ const MIGRATIONS = [
 
 export type Db = DatabaseSync;
 
-export function openDb(file: string): Db {
+export function openDb(file: string, migrations: readonly string[] = MIGRATIONS): Db {
   const db = new DatabaseSync(file);
   // FULL: a saved answer is on the disk before the student's PC is told so, even if the power goes.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   const { user_version: done } = db.prepare('PRAGMA user_version').get() as { user_version: number };
-  if (done > MIGRATIONS.length) {
+  if (done > migrations.length) {
     db.close();
     throw new EngineError('newer', 'This data was made by a newer version of Acadmate. Update the app.');
   }
-  for (let i = done; i < MIGRATIONS.length; i++) {
-    transact(db, () => db.exec(`${MIGRATIONS[i]}; PRAGMA user_version = ${i + 1};`));
+  for (let i = done; i < migrations.length; i++) {
+    transact(db, () => db.exec(`${migrations[i]}; PRAGMA user_version = ${i + 1};`));
   }
   return db;
 }
