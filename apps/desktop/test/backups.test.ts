@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { Backups } from '../server/backups.ts';
 import { School } from '../server/school.ts';
@@ -272,4 +273,24 @@ test('people being added during a restore are not put in the restored school', a
   const failed = Promise.all([staff, student, list].map((adding) => assert.rejects(adding, /just restored/)));
   await s.school.replaceWith(spare, join(s.home, 'aside.db'));
   await failed;
+});
+
+test('a backup from a newer app says to update, and changes nothing', async (t) => {
+  const s = await setUp(t);
+  const spare = join(s.home, 'spare.db');
+  await s.school.copyTo(spare);
+  const db = new DatabaseSync(spare);
+  db.exec('PRAGMA user_version = 99');
+  db.close();
+  await assert.rejects(s.school.replaceWith(spare, join(s.home, 'aside.db')), { name: 'EngineError', message: /Update the app/ });
+  assert.equal(s.school.classes().length, 1);
+});
+
+test('this PC’s own backup folder is refused under any name', async (t) => {
+  const s = await setUp(t);
+  const inside = join(s.home, 'backups');
+  mkdirSync(inside);
+  const shortcut = join(s.home, 'shortcut');
+  symlinkSync(inside, shortcut, 'junction');
+  for (const folder of [inside, shortcut, s.home]) await assert.rejects(s.backups.chooseFolder(folder), /already used/);
 });

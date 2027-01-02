@@ -60,6 +60,7 @@ function Inside({ me, view, setView, out, onRestored }: { me: StaffMe; view: Vie
 
 function Door({ message, onDone, onRestored }: { message: string; onDone: (me: StaffMe) => void; onRestored: (message: string) => void }) {
   const [restoring, setRestoring] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const hello = usePoll(() => api<{ needsSetup: boolean }>('GET', '/hello'), 5000);
   const { busy, error, run } = useAction();
   const setup = hello.data?.needsSetup;
@@ -74,7 +75,7 @@ function Door({ message, onDone, onRestored }: { message: string; onDone: (me: S
       <section className="panel">
         {hello.error && <Notice>{hello.error}</Notice>}
         {message && <Notice kind="good">{message}</Notice>}
-        {setup && restoring && <><h2>Restore a backup</h2><RestoreForm onRestored={(text) => { onRestored(text); setRestoring(false); hello.refresh(); }} /></>}
+        {setup && restoring && <><h2>Restore a backup</h2><RestoreForm onBusy={setUploading} onRestored={(text) => { onRestored(text); setRestoring(false); hello.refresh(); }} /></>}
         {hello.data && !(setup && restoring) && (
           <Form
             key={String(setup)} button={setup ? 'Create admin' : 'Sign in'} busy={busy} error={error}
@@ -93,7 +94,7 @@ function Door({ message, onDone, onRestored }: { message: string; onDone: (me: S
           </Form>
         )}
         {setup && !AT_MAIN_PC && <Notice kind="info">Set up the school, or restore a backup, on the main computer itself.</Notice>}
-        {setup && AT_MAIN_PC && <p><button className="quiet" onClick={() => setRestoring(!restoring)}>{restoring ? 'Set up a new school instead' : 'Moving from another computer? Restore a backup'}</button></p>}
+        {setup && AT_MAIN_PC && <p><button className="quiet" disabled={uploading} onClick={() => setRestoring(!restoring)}>{restoring ? 'Set up a new school instead' : 'Moving from another computer? Restore a backup'}</button></p>}
         <a className="quiet" href="/">I’m a student</a>
       </section>
     </main>
