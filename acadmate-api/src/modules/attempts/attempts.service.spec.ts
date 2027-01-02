@@ -45,8 +45,8 @@ describe('AttemptsService', () => {
 
   it('keeps the time used on a paper that was left overnight', async () => {
     const { service, sessions } = setup();
-    await service.add('token', attempt({ kind: 'mock', startedAt: NOW.getTime() - 20 * 3_600_000, usedMs: 10 * 60_000, limitMs: 120 * 60_000 }), NOW);
-    expect(sessions[0].durationMinutes).toBe(10);
+    await service.add('token', attempt({ kind: 'mock', startedAt: NOW.getTime() - 20 * 3_600_000, usedMs: 601_000, limitMs: 120 * 60_000 }), NOW);
+    expect(sessions[0]).toMatchObject({ usedSeconds: 601, durationMinutes: 120 });
   });
 
   it('saves a paper once, however often it is sent', async () => {

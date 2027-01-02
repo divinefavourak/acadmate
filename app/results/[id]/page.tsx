@@ -56,6 +56,8 @@ interface ResultDetail {
     mode: string;
     status: string;
     durationMinutes: number;
+    /** Set for papers from the apps, which can be left and finished later. */
+    usedSeconds: number | null;
     startedAt: string;
     submittedAt: string | null;
     userAnswers: QuestionAnswer[];
@@ -399,13 +401,13 @@ export default function ResultDetailPage({ params }: { params: Promise<{ id: str
   const answered = result.correct + result.incorrect;
   // startedAt is when the session was created, so cap at the exam length to
   // avoid counting time spent on the briefing screen as over-time.
-  const { startedAt, submittedAt, durationMinutes } = result.examSession;
-  const secondsTaken = submittedAt
+  const { startedAt, submittedAt, durationMinutes, usedSeconds } = result.examSession;
+  const secondsTaken = usedSeconds ?? (submittedAt
     ? Math.min(
         Math.max((new Date(submittedAt).getTime() - new Date(startedAt).getTime()) / 1000, 0),
         durationMinutes * 60,
       )
-    : null;
+    : null);
 
   return (
     <div className="space-y-8">
