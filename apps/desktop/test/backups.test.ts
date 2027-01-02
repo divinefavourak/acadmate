@@ -160,3 +160,64 @@ test('clears up after a power cut in the middle', async (t) => {
   new Backups(s.school, null, s.home);
   assert.ok(statSync(join(s.home, 'mine.tmp')));
 });
+
+test('a drive that fails never pushes out the good copies on this PC', async (t) => {
+  const s = await setUp(t);
+  await s.backups.chooseFolder(s.usb);
+  rmSync(s.usb, { recursive: true });
+  writeFileSync(s.usb, 'not a folder');
+  s.time.now += DAY;
+  const inside = join(s.home, 'backups');
+  for (let i = 0; i < 5; i++) await s.backups.check();
+  assert.equal(s.files(inside).length, 2);
+  assert.match(s.backups.view().problem, /could not be made/);
+  assert.match(new Backups(s.school, null, s.home).view().problem, /could not be made/, 'a restart does not hide it');
+});
+
+test('backs up again after a clock that was ahead is corrected, and keeps the new copy', async (t) => {
+  const s = await setUp(t);
+  const real = s.time.now;
+  const inside = join(s.home, 'backups');
+  mkdirSync(inside);
+  for (let i = 10; i < 41; i++) writeFileSync(join(inside, `Acadmate 2050-01-01 00.00.${i}.acadmate`), '');
+  s.school.setSetting('backedUpAt', String(Date.parse('2050-01-02')));
+  s.school.setSetting('backedUpMark', s.school.examMark());
+  await s.backups.check();
+  const kept = s.files(inside);
+  assert.equal(kept.length, 30);
+  assert.match(kept[0], new RegExp(`^Acadmate ${new Date(real).getFullYear()}`));
+});
+
+test('ending an exam whose scripts were all in already still makes a backup', async (t) => {
+  const s = await setUp(t);
+  const exam = await s.sit();
+  s.school.submitFor(exam, s.people[0].id);
+  s.school.pause(exam);
+  s.time.now += MIN;
+  await s.backups.check();
+  const inside = join(s.home, 'backups');
+  assert.equal(s.files(inside).length, 1);
+  s.time.now += MIN;
+  s.school.end(exam);
+  await s.backups.check();
+  assert.equal(s.files(inside).length, 2);
+});
+
+test('a folder chosen during a backup gets its own', async (t) => {
+  const s = await setUp(t);
+  await s.backups.chooseFolder(s.usb);
+  const other = join(s.home, 'other');
+  const first = s.backups.now();
+  await Promise.all([first, s.backups.chooseFolder(other)]);
+  assert.equal(s.files(other).length, 1);
+});
+
+test('a sign-in that is being checked during a restore has to start again', async (t) => {
+  const s = await setUp(t);
+  await s.backups.now();
+  const spare = join(s.home, 'spare.db');
+  await s.school.copyTo(spare);
+  const late = s.school.staffSignIn('head', PASSWORD, { pcId: 'x', address: '1' });
+  await s.school.replaceWith(spare, join(s.home, 'aside.db'));
+  await assert.rejects(late, /just restored/);
+});
