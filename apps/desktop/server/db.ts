@@ -49,6 +49,18 @@ const MIGRATIONS = [
     PRIMARY KEY (examId, studentId)
   ) STRICT;
   `,
+  // Questions the school's own teachers write.
+  `
+  CREATE TABLE questionSets (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, subject TEXT NOT NULL,
+    ownerId TEXT NOT NULL REFERENCES staff(id), createdAt INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE ownQuestions (
+    id TEXT PRIMARY KEY, setId TEXT NOT NULL REFERENCES questionSets(id) ON DELETE CASCADE, place INTEGER NOT NULL,
+    text TEXT NOT NULL, options TEXT NOT NULL, right INTEGER, image TEXT
+  ) STRICT;
+  CREATE INDEX ownQuestions_set ON ownQuestions(setId, place);
+  `,
 ];
 
 export type Db = DatabaseSync;

@@ -7,8 +7,8 @@ import { addresses } from './machine.ts';
 import type { Pc, School, Session } from './school.ts';
 
 const MAX_BODY = 1024 * 1024;
-/** A whole school's list, with every name as long as it may be. Only for signed-in admins. */
-const MAX_ADMIN_BODY = 8 * MAX_BODY;
+/** A whole school's list, or a long set of questions. Only for signed-in staff. */
+const MAX_STAFF_BODY = 8 * MAX_BODY;
 
 interface Call {
   school: School;
@@ -18,6 +18,8 @@ interface Call {
   port: number;
   body: any;
   id: string;
+  /** The second part of the path that varies. */
+  item: string;
   who: Session;
   pc: Pc;
   token: string;
@@ -37,6 +39,7 @@ const ROUTES: Route[] = [
   ['POST', '/api/student/exams/:id/join', 'student', ({ school, who, id }) => school.join(who, id)],
   ['GET', '/api/student/exams/:id/state', 'student', ({ school, who, id }) => school.stateFor(who, id)],
   ['GET', '/api/student/exams/:id/paper', 'student', ({ school, who, id }) => school.paperFor(who, id)],
+  ['GET', '/api/student/exams/:id/pictures/:item', 'student', ({ school, who, id, item }) => school.pictureFor(who, id, item)],
   ['POST', '/api/student/exams/:id/answers', 'student', ({ school, who, id, body }) => school.saveAnswers(who, id, body)],
   ['POST', '/api/student/exams/:id/late', 'student', ({ school, who, id, body }) => school.sendLate(who, id, body)],
   ['POST', '/api/student/exams/:id/submit', 'student', ({ school, who, id }) => school.submit(who, id)],
@@ -51,6 +54,17 @@ const ROUTES: Route[] = [
   ['POST', '/api/exams', 'staff', ({ school, who, body }) => ({ id: school.createExam(who, body) })],
   ['GET', '/api/exams/:id/live', 'staff', ({ school, id }) => school.live(id)],
   ['GET', '/api/exams/:id/results', 'staff', ({ school, id }) => school.results(id)],
+
+  // `:id` is a set, then a question.
+  ['GET', '/api/sets', 'staff', ({ school, who }) => school.questionSets(who)],
+  ['POST', '/api/sets', 'staff', ({ school, who, body }) => ({ id: school.addQuestionSet(who, body) })],
+  ['GET', '/api/sets/:id', 'staff', ({ school, who, id }) => school.questionSet(who, id)],
+  ['POST', '/api/sets/:id', 'staff', ({ school, who, id, body }) => school.renameQuestionSet(who, id, body)],
+  ['POST', '/api/sets/:id/remove', 'staff', ({ school, who, id }) => school.removeQuestionSet(who, id)],
+  ['POST', '/api/sets/:id/questions', 'staff', ({ school, who, id, body }) => school.addOwnQuestions(who, id, body.questions)],
+  ['GET', '/api/questions/:id/picture', 'staff', ({ school, who, id }) => ({ picture: school.ownPicture(who, id) })],
+  ['POST', '/api/questions/:id', 'staff', ({ school, who, id, body }) => school.changeOwnQuestion(who, id, body)],
+  ['POST', '/api/questions/:id/remove', 'staff', ({ school, who, id }) => school.removeOwnQuestion(who, id)],
 
   // Teachers prepare exams. Only an admin runs them.
   ['GET', '/api/licence', 'staff', ({ licensing, port }) => ({ licence: licensing?.view() ?? null, addresses: addresses().map((a) => `http://${a}:${port}`) })],
@@ -91,7 +105,7 @@ async function restore({ school, backups, who, req }: Call) {
   }
 }
 
-const TABLE = ROUTES.map(([method, path, who, run]) => ({ method, who, run, match: new RegExp(`^${path.replace(':id', '([\\w-]+)')}$`) }));
+const TABLE = ROUTES.map(([method, path, who, run]) => ({ method, who, run, match: new RegExp(`^${path.replace(/:\w+/g, '([\\w-]+)')}$`) }));
 const STATUS: Record<string, number> = { 'sign-in': 401, wrong: 401, forbidden: 403, 'not-found': 404, 'no-exam': 404, 'slow-down': 429, 'too-big': 413 };
 
 /** `ui` is the folder of built screens. */
@@ -150,10 +164,10 @@ async function handle(school: School, licensing: Licensing | null, backups: Back
     const address = req.socket.remoteAddress ?? 'unknown';
     const pc = { address, pcId: String(req.headers['x-pc-id'] ?? '').slice(0, 64) || address };
     // A backup is a file, and is read as it comes in.
-    const body = req.method === 'POST' && route.run !== restore ? await readBody(req, route.who === 'admin' ? MAX_ADMIN_BODY : MAX_BODY) : {};
+    const body = req.method === 'POST' && route.run !== restore ? await readBody(req, route.who === 'admin' || route.who === 'staff' ? MAX_STAFF_BODY : MAX_BODY) : {};
     // A restore signs everyone out, and may have finished while the body was coming in.
     if (who && !school.session(token)) throw new EngineError('sign-in', 'Sign in again.');
-    return route.run({ school, licensing, backups, req, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', who: who!, pc, token });
+    return route.run({ school, licensing, backups, req, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', item: found[2] ?? '', who: who!, pc, token });
   }
   throw new EngineError('not-found', 'Not found.');
 }
