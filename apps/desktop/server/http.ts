@@ -6,6 +6,7 @@ import type { Backups } from './backups.ts';
 import type { Licensing } from './licensing.ts';
 import { addresses } from './machine.ts';
 import type { Pc, School, Session } from './school.ts';
+import { cannotShowScreens, sendShortcut, setupPage } from './setup.ts';
 import type { Updates } from './updates.ts';
 
 const MAX_BODY = 1024 * 1024;
@@ -133,7 +134,13 @@ export function serve(school: School, ui?: string, licensing: Licensing | null =
   }, 1000);
 
   const server = createServer(async (req, res) => {
-    if (req.url?.split('?')[0] === '/setup') return sendInstaller(updates, req, res);
+    const page = req.url?.split('?')[0] ?? '/';
+    const reading = req.method === 'GET' || req.method === 'HEAD';
+    if (reading && page === '/setup') return setupPage(req, res, !!updates?.forStudents());
+    if (reading && page === '/setup/old') return sendShortcut(req, res);
+    if (page === '/setup/app') return sendInstaller(updates, req, res);
+    // They would show a blank page.
+    if (reading && page === '/' && cannotShowScreens(req)) return void res.writeHead(302, { location: '/setup', 'cache-control': 'no-store' }).end();
     if (files && !req.url?.startsWith('/api/')) return files(req, res);
     let status = 200;
     let out: unknown;
@@ -185,7 +192,7 @@ async function handle(school: School, licensing: Licensing | null, backups: Back
   throw new EngineError('not-found', 'Not found.');
 }
 
-/** The installer, for student PCs. They type this PC's address and /setup in a browser. */
+/** The installer, for student PCs. */
 function sendInstaller(updates: Updates | null, req: IncomingMessage, res: ServerResponse): void {
   const found = updates?.forStudents();
   if (!found || (req.method !== 'GET' && req.method !== 'HEAD')) {

@@ -214,11 +214,13 @@ test('admins use it from the School page, and student PCs get the installer', as
   await call('POST', '/staff', admin, { username: 'teach', name: 'Teacher', password: PASSWORD, role: 'teacher' });
   const teacher = (await call('POST', '/staff/sign-in', '', { username: 'teach', password: PASSWORD })).data.token;
   for (const path of ['check', 'download', 'install']) assert.equal((await call('POST', `/updates/${path}`, teacher)).status, 403);
-  assert.equal((await fetch(`${base}/setup`)).status, 404);
+  assert.equal((await fetch(`${base}/setup/app`)).status, 404);
+  assert.match(await (await fetch(`${base}/setup`)).text(), /installer is not available now/);
   assert.equal((await call('POST', '/updates/check', admin)).status, 200);
   await call('POST', '/updates/download', admin);
   while ((await call('GET', '/updates', admin)).data.doing !== 'nothing') await new Promise((next) => setTimeout(next, 20));
-  const file = await fetch(`${base}/setup`);
+  assert.match(await (await fetch(`${base}/setup`)).text(), /href="\/setup\/app"/);
+  const file = await fetch(`${base}/setup/app`);
   assert.equal(file.headers.get('content-disposition'), 'attachment; filename="Acadmate-Setup-2.0.0.exe"');
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), INSTALLER);
   assert.equal((await call('POST', '/updates/install', admin)).status, 200);
