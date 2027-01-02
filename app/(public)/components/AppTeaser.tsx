@@ -47,7 +47,7 @@ export function AppTeaser({ wrap, heading, above, whatsappUrl, updatesUrl }: { w
           aria-label="A 28-second video with music. Acadmate is coming to Android and PC: practise offline, sit full JAMB mocks, know what to read next. For schools too: one Start, and the whole room begins."
           className="aspect-video h-auto w-full rounded-2xl bg-navy-950"
         >
-          <source src="/video/apps.mp4" type="video/mp4" />
+          <source src="/media/apps.mp4" type="video/mp4" />
         </video>
       </div>
     </section>
