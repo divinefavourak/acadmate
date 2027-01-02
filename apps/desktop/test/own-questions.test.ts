@@ -75,3 +75,23 @@ test('teachers see only their own questions, and bad ones are refused', async (t
   }
   assert.equal((await s.call('GET', `/api/sets/${id}`, { token: s.teacher })).data.questions.length, 40, 'all or none');
 });
+
+test('each subject stays together, even when sets for it are mixed and nothing is shuffled', async (t) => {
+  const at = folder();
+  const s = await newSchool({ file: at.file, computers: () => 50 });
+  t.after(async () => { await s.stop(); at.remove(); });
+  const post = (path: string, body: object = {}) => s.call('POST', path, { token: s.teacher, body });
+  const setIds = [];
+  for (const [n, subject] of ['Art', 'Music', 'art'].entries()) {
+    const { id } = (await post('/api/sets', { title: `Set ${n}`, subject })).data;
+    await post(`/api/sets/${id}/questions`, { questions: [1, 2].map((q) => ({ text: `${n}.${q}`, options: ['a', 'b'], right: 0 })) });
+    setIds.push(id);
+  }
+  const { id: exam } = (await post('/api/exams', { title: 'T', classIds: [s.classId], shuffle: false, showResults: 'at-once', plan: { kind: 'own', setIds } })).data;
+  s.school.openSignIn(exam);
+  const token = await s.signIn(0);
+  await s.call('POST', `/api/student/exams/${exam}/join`, { token, pc: 'pc-0' });
+  s.school.start(exam);
+  const { questions } = (await s.call('GET', `/api/student/exams/${exam}/paper`, { token, pc: 'pc-0' })).data;
+  assert.deepEqual(questions.map((q: any) => q.text), ['0.1', '0.2', '2.1', '2.2', '1.1', '1.2']);
+});
