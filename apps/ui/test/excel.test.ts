@@ -43,6 +43,7 @@ test('finds the right columns', () => {
   const at = (...row: string[]) => guessColumns([row, []]);
   assert.deepEqual(at('S/N', 'Student Name', 'Class', 'Reg. No'), { header: 0, admissionNo: 3, names: [1], class: 2 });
   assert.deepEqual(at('Admission Date', 'Adm No', 'First Name', 'Last Name', "Parent's Name"), { header: 0, admissionNo: 1, names: [2, 3], class: -1 });
+  assert.equal(at('Adm No', 'Name', 'Class Teacher', 'Class').class, 3);
   assert.deepEqual(at('Matric Number', 'Class Name', 'Full Name'), { header: 0, admissionNo: 0, names: [2], class: 1 });
   assert.deepEqual(at('SS3/001', 'Ada Obi'), { header: -1, admissionNo: 0, names: [1], class: -1 });
 });
