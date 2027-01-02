@@ -58,12 +58,12 @@ async function setUp(t: TestContext) {
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   let own: Awaited<ReturnType<typeof startOwn>> | null = null;
-  const clock = { now: web.time };
+  const clock = { now: web.time, tick: 0 };
   const open = async () => {
     await own?.stop();
     own = await startOwn({
       folder: dirname(at.file), ui: join(import.meta.dirname, '../app'), port: 0,
-      engine: { api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, publicKey: keys.publicKey, deviceName: 'Ada’s PC', appVersion: '1.0.0', clock: () => clock.now, pollMs: 20 },
+      engine: { api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, publicKey: keys.publicKey, deviceName: 'Ada’s PC', appVersion: '1.0.0', clock: () => clock.now, ticks: () => clock.now - web.time + clock.tick, pollMs: 20 },
     });
     return own.engine;
   };
@@ -143,6 +143,21 @@ test('the clock runs while the paper is open, and stops while the app is closed'
   const state = await s.ask('GET', `/student/exams/${id}/state`);
   assert.deepEqual([state.submitted, state.timeLeft], [true, 0], 'handed in by itself');
   assert.equal((await s.ask('GET', `/student/exams/${id}/review`)).result.score, 25);
+});
+
+test('a PC whose clock has stopped or gone back still counts the time', async (t) => {
+  const s = await setUp(t);
+  await s.ready('MTH');
+  const start = () => s.ask('POST', '/own/start', { kind: 'timed', subjectId: 'MTH', count: 20 });
+  s.clock.now -= 400 * DAY;
+  await s.open();
+  const { id } = await start();
+  const left = async () => (await s.ask('GET', `/student/exams/${id}/state`)).timeLeft;
+  const before = await left();
+  s.clock.tick += 60_000;
+  assert.equal(before - (await left()), 60_000);
+  s.clock.tick += 31 * DAY;
+  await assert.rejects(start(), { code: 'go-online' });
 });
 
 test('studying tells the answer after each question, and only counts those answered', async (t) => {

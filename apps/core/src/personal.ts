@@ -70,6 +70,8 @@ export interface PersonalOptions {
   store: PersonalStore;
   fetch?: typeof fetch;
   clock?: () => number;
+  /** Counts on by itself, whatever the date is set to. */
+  ticks?: () => number;
   pollMs?: number;
 }
 
@@ -82,6 +84,9 @@ export class Personal {
   /** Put right whenever we go online, as a wrong date would spoil the 30 days. */
   private shift = 0;
   private seenAt = 0;
+  /** When `seenAt` was true, by the ticks. */
+  private seenTick = 0;
+  private readonly ticks: () => number;
   private token = '';
   private pass: Pass | null = null;
   private manifest: Manifest | null = null;
@@ -100,6 +105,8 @@ export class Personal {
   private constructor(options: PersonalOptions) {
     this.o = options;
     this.clock = options.clock ?? Date.now;
+    this.ticks = options.ticks ?? (() => performance.now());
+    this.seenTick = this.ticks();
   }
 
   static async open(options: PersonalOptions): Promise<Personal> {
@@ -128,8 +135,9 @@ export class Personal {
     for (const { attempt } of this.open.values()) await this.o.store.saveAttempt(attempt);
   }
 
+  /** A flat battery sets the date back at each start. Time then goes on from the last we saw. */
   now(): number {
-    return latestTime(this.clock() + this.shift, this.seenAt);
+    return Math.round(latestTime(this.clock() + this.shift, this.seenAt && this.seenAt + this.ticks() - this.seenTick));
   }
 
   /** Remembered, so setting the clock back doesn't bring old days back. */
@@ -137,6 +145,7 @@ export class Personal {
     const now = this.now();
     if (now - this.seenAt < SEEN_EVERY_MS) return;
     this.seenAt = now;
+    this.seenTick = this.ticks();
     await this.save('seenAt', String(now));
   }
 
@@ -168,14 +177,14 @@ export class Personal {
           // Kept at once: the website already counts this as one of the student's two devices.
           await this.save('token', (this.token = link.secret));
           this.link = null;
-          await this.refresh();
+          this.startUpdate();
           return;
         }
         if (status !== 'waiting') this.link = null;
       } catch (err) {
         // No internet for a moment. The code may still be used.
-        if (this.token) this.problem = messageOf(err);
-        else if (this.clock() > link.expiresAt) this.link = null;
+        if (!(err instanceof EngineError)) console.error('linking failed', err);
+        if (this.clock() > link.expiresAt) this.link = null;
       }
       if (this.link) this.waitForLink();
     }, this.o.pollMs ?? 3000);
@@ -194,6 +203,7 @@ export class Personal {
       const wrongBy = now - this.clock();
       this.shift = Math.abs(wrongBy) < 60_000 ? 0 : wrongBy;
       await this.save('shift', String(this.shift));
+      this.seenTick = this.ticks();
       await this.save('seenAt', String((this.seenAt = now)));
       await this.save('pass', file);
       this.pass = pass;
@@ -405,12 +415,12 @@ export class Personal {
     if (!held) {
       const attempt = await this.o.store.attempt(id);
       if (!attempt || attempt.userId !== this.pass?.userId) throw fail('no-exam', 'That paper was not found.');
-      held = this.open.get(id) ?? { attempt, lookedAt: this.now(), savedUsed: attempt.usedMs };
+      held = this.open.get(id) ?? { attempt, lookedAt: this.ticks(), savedUsed: attempt.usedMs };
       if (attempt.submittedAt === null) this.open.set(id, held);
     }
     const { attempt } = held;
     if (attempt.submittedAt !== null) return attempt;
-    const now = this.now();
+    const now = this.ticks();
     const gap = now - held.lookedAt;
     held.lookedAt = now;
     if (gap > 0 && gap <= LONGEST_GAP) attempt.usedMs += gap;
