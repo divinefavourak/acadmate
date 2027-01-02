@@ -30,6 +30,7 @@ test('reads prefixed tags, split text and skipped cells, and passes over hidden 
 test('reads CSV with quotes, other separators and old Windows letters', () => {
   assert.deepEqual(readCsv('a,"b, ""c""\nd"\r\n1,2'), [['a', 'b, "c"\nd'], ['1', '2']]);
   assert.deepEqual(readSheet(strToU8('\ufeffReg No;Name\n1;Ada')), [['Reg No', 'Name'], ['1', 'Ada']]);
+  assert.deepEqual(readCsv('No;Name\n1;"Obi, Ada, Chi, B."\n2;"Bello, Sani, K."')[1], ['1', 'Obi, Ada, Chi, B.'], 'commas inside quotes don’t count');
   assert.deepEqual(readCsv('GREENFIELD\nNo,Name')[1], ['No', 'Name']);
   assert.deepEqual(readSheet(Uint8Array.from([0x31, 0x2c, 0x41, 0x64, 0xe1])), [['1', 'Adá']]);
 });
