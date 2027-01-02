@@ -48,12 +48,18 @@ export function removeSet(db: Db, who: Who, id: string): void {
   db.prepare('DELETE FROM questionSets WHERE id = ?').run(id);
 }
 
+/** Without the pictures, which can be 200 MB in a full set. Each is asked for on its own. */
 export function readSet(db: Db, who: Who, id: string) {
   const { ownerId: _, ...set } = mine(db, who, id);
   return {
     ...set,
-    questions: questionsIn(db, id).map(({ id, text, options, right, image }) => ({ id, text, options: JSON.parse(options) as string[], right, image: image ? (JSON.parse(image) as Picture) : null })),
+    questions: questionsIn(db, id).map(({ id, text, options, right, pictured }) => ({ id, text, options: JSON.parse(options) as string[], right, pictured: pictured === 1 })),
   };
+}
+
+export function pictureOf(db: Db, who: Who, id: string): Picture | null {
+  const { image } = ownQuestion(db, who, id);
+  return image ? (JSON.parse(image) as Picture) : null;
 }
 
 /** All or none, after the ones already there. */
@@ -87,8 +93,7 @@ export function paperFrom(db: Db, who: Who, plan: OwnPlan) {
   if (!ids.length || ids.length > 20) throw fail('bad-plan', 'Choose your questions.');
   const all = ids.flatMap((setId) => {
     const set = mine(db, who, String(setId));
-    // Without the pictures: there can be far more of them than the exam will use.
-    const rows = db.prepare('SELECT id, text, options, right, image IS NOT NULL AS pictured FROM ownQuestions WHERE setId = ? ORDER BY place').all(set.id) as unknown as (Omit<QuestionRow, 'image'> & { pictured: number })[];
+    const rows = questionsIn(db, set.id);
     const waiting = rows.filter((q) => q.right === null).length;
     if (waiting) throw fail('no-answer', `${set.title} has ${waiting} ${waiting === 1 ? 'question' : 'questions'} with no right answer chosen. Choose ${waiting === 1 ? 'it' : 'them'} first.`);
     return rows.map((q) => ({
@@ -110,7 +115,9 @@ export function paperFrom(db: Db, who: Who, plan: OwnPlan) {
   return { questions, images, minutes: pacedMinutes(questions.length) };
 }
 
-const questionsIn = (db: Db, setId: string) => db.prepare('SELECT id, setId, text, options, right, image FROM ownQuestions WHERE setId = ? ORDER BY place').all(setId) as unknown as QuestionRow[];
+/** Says which have pictures, but doesn't load them: there can be far more than are needed. */
+const questionsIn = (db: Db, setId: string) =>
+  db.prepare('SELECT id, text, options, right, image IS NOT NULL AS pictured FROM ownQuestions WHERE setId = ? ORDER BY place').all(setId) as unknown as (Omit<QuestionRow, 'image' | 'setId'> & { pictured: number })[];
 
 function mine(db: Db, who: Who, id: string): SetRow {
   const set = db.prepare('SELECT id, title, subject, ownerId FROM questionSets WHERE id = ?').get(id) as SetRow | undefined;

@@ -17,7 +17,11 @@ test('a teacher writes questions, and students sit them', async (t) => {
   ];
   assert.equal((await post(`/api/sets/${id}/questions`, { questions: list })).status, 200);
   const set = (await s.call('GET', `/api/sets/${id}`, { token: s.teacher })).data;
-  assert.deepEqual(set.questions.map((q: any) => [q.text, q.right, q.image?.type ?? null]), [['The unit of …… is', 1, 'image/png'], ['Line one\n\nLine two', null, null], ['Third', 0, null]]);
+  assert.deepEqual(set.questions.map((q: any) => [q.text, q.right, q.pictured]), [['The unit of …… is', 1, true], ['Line one\n\nLine two', null, false], ['Third', 0, false]]);
+  assert.ok(!JSON.stringify(set).includes(PNG.base64), 'pictures come one at a time');
+  const picture = (token: string) => s.call('GET', `/api/questions/${set.questions[0].id}/picture`, { token });
+  assert.deepEqual((await picture(s.teacher)).data.picture, PNG);
+  assert.equal((await picture(await s.signIn(1))).status, 403);
 
   const plan = { kind: 'own', setIds: [id] };
   const exam = (more: object = {}, token = s.teacher) => post('/api/exams', { title: 'Test', classIds: [s.classId], shuffle: false, showResults: 'at-once', plan: { ...plan, ...more } }, token);
@@ -61,6 +65,7 @@ test('teachers see only their own questions, and bad ones are refused', async (t
   const other = (await s.call('POST', '/api/staff/sign-in', { body: { username: 'two', password: PASSWORD } })).data.token;
   const question = (await s.call('GET', `/api/sets/${id}`, { token: s.admin })).data.questions[0].id;
   assert.deepEqual((await s.call('GET', '/api/sets', { token: other })).data, []);
+  assert.equal((await s.call('GET', `/api/questions/${question}/picture`, { token: other })).data.code, 'no-set');
   assert.equal((await s.call('GET', '/api/sets', { token: s.admin })).data[0].owner, 'Teacher');
   for (const [path, body] of [[`/api/sets/${id}/questions`, { questions: [good] }], [`/api/sets/${id}/remove`, {}], [`/api/questions/${question}`, good], [`/api/questions/${question}/remove`, {}]] as const) {
     assert.equal((await post(path, body, other)).data.code, 'no-set', path);

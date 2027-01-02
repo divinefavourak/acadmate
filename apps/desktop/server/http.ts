@@ -62,6 +62,7 @@ const ROUTES: Route[] = [
   ['POST', '/api/sets/:id', 'staff', ({ school, who, id, body }) => school.renameQuestionSet(who, id, body)],
   ['POST', '/api/sets/:id/remove', 'staff', ({ school, who, id }) => school.removeQuestionSet(who, id)],
   ['POST', '/api/sets/:id/questions', 'staff', ({ school, who, id, body }) => school.addOwnQuestions(who, id, body.questions)],
+  ['GET', '/api/questions/:id/picture', 'staff', ({ school, who, id }) => ({ picture: school.ownPicture(who, id) })],
   ['POST', '/api/questions/:id', 'staff', ({ school, who, id, body }) => school.changeOwnQuestion(who, id, body)],
   ['POST', '/api/questions/:id/remove', 'staff', ({ school, who, id }) => school.removeOwnQuestion(who, id)],
 
