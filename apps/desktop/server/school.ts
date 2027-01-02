@@ -143,7 +143,7 @@ export class School {
       for (const name of keep) set.run(name, this.setting(name) ?? '');
       set.run('aliveAt', String(this.now()));
       // A new PC's drives have other letters, so the folder is chosen again there.
-      for (const name of ['backupFolder', 'backedUpAt', 'backedUpOutsideAt', 'backedUpMark', 'backedUpOutsideMark', 'backupProblem']) set.run(name, this.setting(name) ?? '');
+      for (const name of ['backupFolder', 'backedUpAt', 'backedUpOutsideAt', 'backedUpMark', 'backedUpOutsideMark', 'backedUpProblem', 'backedUpOutsideProblem']) set.run(name, this.setting(name) ?? '');
       const add = next.prepare('INSERT OR REPLACE INTO packs VALUES (?, ?, ?, ?)');
       for (const p of this.db.prepare('SELECT subjectId, version, data, key FROM packs').iterate() as Iterable<Record<string, any>>) add.run(p.subjectId, p.version, p.data, p.key);
       next.exec('PRAGMA journal_mode = DELETE');
@@ -164,6 +164,23 @@ export class School {
     this.sessions.clear();
     this.exams.clear();
     this.loadExams();
+  }
+
+  /** Takes a moment. If a backup is restored meanwhile, what was being saved belongs to the old data. */
+  private async hash(secret: string, cost?: number): Promise<string> {
+    const before = this.generation;
+    const hashed = await hashSecret(secret, cost);
+    if (before !== this.generation) throw fail('restored', 'A backup was just restored, so that was not saved. Sign in and try again.');
+    return hashed;
+  }
+
+  /** A few at a time: hashing is slow on purpose, and sign-ins need their turn. */
+  private async withPins<T>(people: T[]) {
+    const out: (T & { id: string; pin: string; secret: string })[] = [];
+    for (let i = 0; i < people.length; i += 3) {
+      out.push(...(await Promise.all(people.slice(i, i + 3).map(async (p) => { const pin = newPin(); return { ...p, id: randomUUID(), pin, secret: await this.hash(pin, PIN_COST) }; }))));
+    }
+    return out;
   }
 
   /** Changes each time an exam ends or its results change. Not a time, because clocks get corrected. */
@@ -249,7 +266,7 @@ export class School {
     const name = text(input.name, 'name', 120);
     if (input.role !== 'admin' && input.role !== 'teacher') throw fail('bad-role', 'Choose admin or teacher.');
     if (typeof input.password !== 'string' || input.password.length < 8) throw fail('weak-password', 'Use a password of at least 8 characters.');
-    const secret = await hashSecret(input.password);
+    const secret = await this.hash(input.password);
     unique('That username is taken.', () =>
       this.db.prepare('INSERT INTO staff VALUES (?, ?, ?, ?, ?)').run(randomUUID(), username, name, input.role, secret),
     );
@@ -292,7 +309,7 @@ export class School {
   async addStudents(classId: string, list: { admissionNo: string; name: string }[]) {
     if (!Array.isArray(list) || !list.length || list.length > 2000) throw fail('bad-list', 'Add between 1 and 2,000 students at a time.');
     if (!this.db.prepare('SELECT 1 FROM classes WHERE id = ?').get(String(classId))) throw fail('no-class', 'Choose a class.');
-    const rows = await withPins(list.map((s) => ({ admissionNo: text(s?.admissionNo, 'admission number', 40), name: text(s?.name, 'name', 120) })));
+    const rows = await this.withPins(list.map((s) => ({ admissionNo: text(s?.admissionNo, 'admission number', 40), name: text(s?.name, 'name', 120) })));
     const insert = this.db.prepare('INSERT INTO students VALUES (?, ?, ?, ?, ?)');
     transact(this.db, () => {
       for (const r of rows) {
@@ -325,7 +342,7 @@ export class School {
     const first = sort();
     const counts = { added: first.added.length, changed: first.changed.length, same: tidy.length - first.added.length - first.changed.length, newClasses: first.newClasses };
     if (check) return { ...counts, slips: [] };
-    const rows = await withPins(first.added);
+    const rows = await this.withPins(first.added);
     transact(this.db, () => {
       // Again, as someone may have changed the lists while the PINs were made.
       const { classes, changed, newClasses } = sort();
@@ -346,7 +363,8 @@ export class School {
 
   async newPinFor(studentId: string): Promise<string> {
     const pin = newPin();
-    const changed = this.db.prepare('UPDATE students SET secret = ? WHERE id = ?').run(await hashSecret(pin, PIN_COST), studentId).changes;
+    const secret = await this.hash(pin, PIN_COST);
+    const changed = this.db.prepare('UPDATE students SET secret = ? WHERE id = ?').run(secret, studentId).changes;
     if (!changed) throw fail('no-student', 'That student was not found.');
     return pin;
   }
@@ -754,6 +772,7 @@ export class School {
     if (before && Object.keys(all).length === Object.keys(JSON.parse(before.answers)).length) return;
     this.db.prepare('INSERT OR REPLACE INTO lateAnswers (examId, studentId, answers, arrivedAt) VALUES (?, ?, ?, ?)')
       .run(examId, student.id, JSON.stringify(all), this.now());
+    this.examChanged();
   }
 
   /** Adds late answers to the script and marks it again, or leaves them out. */
@@ -811,15 +830,6 @@ const hash = (token: string) => createHash('sha256').update(token).digest('base6
 
 /** As SQLite's NOCASE compares, which is how names are kept apart. */
 const lower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
-
-/** A few at a time: hashing is slow on purpose, and sign-ins need their turn. */
-async function withPins<T>(people: T[]) {
-  const out: (T & { id: string; pin: string; secret: string })[] = [];
-  for (let i = 0; i < people.length; i += 3) {
-    out.push(...(await Promise.all(people.slice(i, i + 3).map(async (p) => { const pin = newPin(); return { ...p, id: randomUUID(), pin, secret: await hashSecret(pin, PIN_COST) }; }))));
-  }
-  return out;
-}
 
 function text(value: unknown, what: string, max: number): string {
   const tidy = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';

@@ -328,7 +328,9 @@ test('answers that arrive after time is up wait for the admin', async (t) => {
   const mine = () => (s.school.results(exam) as any[]).find((r) => r.id === s.people[0].id);
   assert.equal((await s.call('POST', `${path}/late`, { token: other, body: late })).data.code, 'not-late', 'handed in by the student');
   assert.equal((await s.call('POST', `${path}/late`, { token, body: { answers: { nope: 'x' } } })).data.code, 'bad-answer');
+  const marked = s.school.examMark();
   assert.equal((await s.call('POST', `${path}/late`, { token, body: late })).status, 200);
+  assert.notEqual(s.school.examMark(), marked, 'waiting answers are backed up too');
   await s.call('POST', `${path}/late`, { token, body: { answers: { [questions[2].id]: right(2) } } });
   assert.deepEqual([mine().detail.correct, mine().late.count, mine().late.status], [1, 2, 'waiting']);
   assert.equal(mine().late.afterMs, MIN);
