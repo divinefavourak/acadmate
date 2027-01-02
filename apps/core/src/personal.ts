@@ -105,7 +105,9 @@ export class Personal {
   private constructor(options: PersonalOptions) {
     this.o = options;
     this.clock = options.clock ?? Date.now;
-    this.ticks = options.ticks ?? (() => performance.now());
+    const ticks = options.ticks ?? (() => performance.now());
+    // Whole milliseconds, as that is how times are stored.
+    this.ticks = () => Math.round(ticks());
     this.seenTick = this.ticks();
   }
 

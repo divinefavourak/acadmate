@@ -59,11 +59,13 @@ async function setUp(t: TestContext) {
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   let own: Awaited<ReturnType<typeof startOwn>> | null = null;
   const clock = { now: web.time, tick: 0 };
+  let asked = 0;
   const open = async () => {
     await own?.stop();
     own = await startOwn({
       folder: dirname(at.file), ui: join(import.meta.dirname, '../app'), port: 0,
-      engine: { api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, publicKey: keys.publicKey, deviceName: 'Ada’s PC', appVersion: '1.0.0', clock: () => clock.now, ticks: () => clock.now - web.time + clock.tick, pollMs: 20 },
+      engine: { api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, publicKey: keys.publicKey, deviceName: 'Ada’s PC', appVersion: '1.0.0', clock: () => clock.now, // Real ticks are not whole numbers.
+      ticks: () => clock.now - web.time + clock.tick + (asked++ % 2 ? 0.4 : 0.1), pollMs: 20 },
     });
     return own.engine;
   };
