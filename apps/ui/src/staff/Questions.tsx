@@ -4,7 +4,7 @@ import { api } from '../api';
 import { Dialog, Field, Form, Notice, many, useAction, usePoll } from '../ui';
 import { readSheet, saveSheet } from './excel';
 import { shrink, type Picture } from './picture';
-import { BLANK_SHEET, LETTERS, questionsFrom, readPaper, type Draft, type Found } from './questions';
+import { BLANK_SHEET, LETTERS, questionsFrom, readPaper, type Draft, type Found } from './read-questions';
 import type { StaffMe } from './Staff';
 
 export interface SetSummary { id: string; title: string; subject: string; owner: string; questions: number; unanswered: number }
@@ -120,7 +120,7 @@ function Editor({ question, action, onClose, onSave }: { question: Question | nu
     while (full.length > 2 && !full[full.length - 1].trim()) full.pop();
     if (!text.trim()) return setProblem('Write the question first.');
     if (full.some((o) => !o.trim())) return setProblem('Fill in every option, or remove the empty ones from the end.');
-    if (right === null || right >= full.length) return setProblem('Choose which option is right.');
+    if (right !== null && right >= full.length) return setProblem('The option marked right is empty. Fill it in, or mark another.');
     setProblem('');
     onSave({ text, options: full, right, image }, another);
   };
@@ -133,7 +133,7 @@ function Editor({ question, action, onClose, onSave }: { question: Question | nu
         {options.map((o, i) => (
           <div key={i}><input type="radio" name="right" aria-label={`Option ${LETTERS[i]} is right`} checked={right === i} onChange={() => setRight(i)} /><b>{LETTERS[i]}</b><input name={String(i)} aria-label={`Option ${LETTERS[i]}`} value={o} maxLength={1000} autoComplete="off" {...focus} onChange={(e) => write(i, e.target.value)} /></div>
         ))}
-        <small>Mark the right answer with the circle beside it.</small>
+        <small>Mark the right answer with the circle beside it. You can save without one, but it’s needed before the exam is made.</small>
       </div>
       <div className="row start">
         {options.length < LETTERS.length && <button type="button" onClick={() => setOptions([...options, ''])}>Add option {LETTERS[options.length]}</button>}

@@ -26,6 +26,10 @@ test('a teacher writes questions, and students sit them', async (t) => {
   assert.equal((await post(`/api/questions/${q2}`, { text, options, right: 2 })).status, 200);
   assert.equal((await post(`/api/questions/${set.questions[0].id}`, { ...list[0], image: undefined })).status, 200);
   const made = (await exam()).data.id;
+  for (const count of [1, 2]) {
+    const { questions, images } = (s.school as any).exam((await exam({ count })).data.id);
+    assert.deepEqual(Object.keys(images), questions.filter((q: any) => q.image).map((q: any) => q.image), 'only the pictures it uses');
+  }
   assert.equal((await post(`/api/sets/${id}/remove`)).status, 200);
 
   s.school.openSignIn(made);

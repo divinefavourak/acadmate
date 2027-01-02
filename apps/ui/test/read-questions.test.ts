@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLANK_SHEET, questionsFrom, readPaper } from '../src/staff/questions.ts';
+import { BLANK_SHEET, questionsFrom, readPaper } from '../src/staff/read-questions.ts';
 
 const q = (text: string, options: string[], right: number | null) => ({ text, options, right });
 
