@@ -1,6 +1,6 @@
 /** Everything the main PC does. The routes in http.ts only call this. */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, renameSync } from 'node:fs';
+import { copyFileSync, renameSync } from 'node:fs';
 import { backup } from 'node:sqlite';
 import {
   EngineError, belongsTo, drawMixed, drawMock, forStudent, latestTime, mark, openPack, orderFor, room as rooms,
@@ -74,6 +74,8 @@ export class School {
   /** Added to the clock once the real time is known. */
   private shift = 0;
   private aliveSavedAt = 0;
+  /** Goes up when a backup replaces the database. */
+  private generation = 0;
   private settingUp = false;
 
   private constructor(options: SchoolOptions) {
@@ -141,7 +143,7 @@ export class School {
       for (const name of keep) set.run(name, this.setting(name) ?? '');
       set.run('aliveAt', String(this.now()));
       // A new PC's drives have other letters, so the folder is chosen again there.
-      for (const name of ['backupFolder', 'backedUpAt', 'backedUpOutsideAt']) set.run(name, this.setting(name) ?? '');
+      for (const name of ['backupFolder', 'backedUpAt', 'backedUpOutsideAt', 'backedUpMark', 'backedUpOutsideMark', 'backupProblem']) set.run(name, this.setting(name) ?? '');
       const add = next.prepare('INSERT OR REPLACE INTO packs VALUES (?, ?, ?, ?)');
       for (const p of this.db.prepare('SELECT subjectId, version, data, key FROM packs').iterate() as Iterable<Record<string, any>>) add.run(p.subjectId, p.version, p.data, p.key);
       next.exec('PRAGMA journal_mode = DELETE');
@@ -152,21 +154,24 @@ export class School {
     const { file: current } = this.options;
     this.db.close();
     try {
-      renameSync(current, aside);
+      // Copied, not moved, so there is a school.db at every moment, even if the power goes.
+      copyFileSync(current, aside);
       renameSync(file, current);
+    } finally {
       this.db = openDb(current);
-    } catch (err) {
-      if (existsSync(aside)) renameSync(aside, current);
-      this.db = openDb(current);
-      throw err;
     }
+    this.generation++;
     this.sessions.clear();
     this.exams.clear();
     this.loadExams();
   }
 
-  lastResultAt(): number {
-    return (this.db.prepare('SELECT max(submittedAt) AS at FROM results').get() as { at: number | null }).at ?? 0;
+  /** Changes each time an exam ends or its results change. Not a time, because clocks get corrected. */
+  examMark(): string {
+    return this.setting('examMark') ?? '';
+  }
+  private examChanged(): void {
+    this.setSetting('examMark', randomUUID());
   }
 
   examRunning(): boolean {
@@ -360,7 +365,9 @@ export class School {
     if (!stored) throw fail('wrong', message);
     if (this.attempts.blocked(who, this.now())) throw fail('slow-down', 'Too many wrong tries. Wait one minute and try again.');
     this.attempts.add(who, this.now());
+    const before = this.generation;
     if (!(await checkSecret(typed, stored))) throw fail('wrong', message);
+    if (before !== this.generation) throw fail('wrong', 'A backup was just restored. Sign in again.');
     this.attempts.clear(who);
   }
 
@@ -514,6 +521,7 @@ export class School {
         const result = mark(exam.questions, this.answersOf(exam.id, seat.studentId).answers);
         insert.run(exam.id, seat.studentId, seat.submittedAt, seat.submittedBy, result.score, JSON.stringify(result));
       }
+      if (room.phase === 'ended' && exam.room.phase !== 'ended') this.examChanged();
     });
     exam.room = room;
   }
@@ -565,6 +573,7 @@ export class School {
     const exam = this.exam(examId);
     if (exam.room.phase !== 'ended') throw fail('wrong-phase', 'Wait until the exam is over.');
     this.db.prepare('UPDATE exams SET released = 1 WHERE id = ?').run(examId);
+    this.examChanged();
     exam.released = true;
   }
 
@@ -762,6 +771,7 @@ export class School {
         this.db.prepare('UPDATE results SET score = ?, detail = ? WHERE examId = ? AND studentId = ?').run(result.score, JSON.stringify(result), examId, studentId);
       }
       this.db.prepare('UPDATE lateAnswers SET status = ? WHERE examId = ? AND studentId = ?').run(add ? 'added' : 'left-out', examId, studentId);
+      this.examChanged();
     });
   }
 

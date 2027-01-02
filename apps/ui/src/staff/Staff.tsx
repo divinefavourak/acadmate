@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { Brand, Field, Form, Notice, many, useAction, usePoll } from '../ui';
-import { BackupWarning, RestoreForm, type BackupsView } from './Backups';
+import { AT_MAIN_PC, BackupWarning, RestoreForm, type BackupsView } from './Backups';
 import { ExamPage } from './ExamPage';
 import { NewExam } from './NewExam';
 import { LicenceWarning, SchoolPage, type MainPc } from './SchoolPage';
@@ -94,7 +94,8 @@ function Door({ message, onDone, onRestored }: { message: string; onDone: (me: S
             {setup && <Field label="Password again" name="again" type="password" required autoComplete="new-password" />}
           </Form>
         )}
-        {setup && <p><button className="quiet" onClick={() => setRestoring(!restoring)}>{restoring ? 'Set up a new school instead' : 'Moving from another computer? Restore a backup'}</button></p>}
+        {setup && !AT_MAIN_PC && <Notice kind="info">Set up the school, or restore a backup, on the main computer itself.</Notice>}
+        {setup && AT_MAIN_PC && <p><button className="quiet" onClick={() => setRestoring(!restoring)}>{restoring ? 'Set up a new school instead' : 'Moving from another computer? Restore a backup'}</button></p>}
         <a className="quiet" href="/">I’m a student</a>
       </section>
     </main>

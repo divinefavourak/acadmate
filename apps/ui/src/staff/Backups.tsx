@@ -14,7 +14,7 @@ export interface BackupsView {
 }
 
 /** The server takes these only from the main computer itself. */
-const AT_MAIN_PC = ['localhost', '127.0.0.1'].includes(location.hostname);
+export const AT_MAIN_PC = ['localhost', '127.0.0.1'].includes(location.hostname);
 const when = (at: number) => new Date(at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 /** Shown above every page, because nobody opens the School page just to look. */
@@ -58,6 +58,7 @@ export function BackupsPanel({ me, backups, refresh, onRestored }: { me: StaffMe
         <Dialog title="Restore a backup" onClose={() => setOpen(null)}>
           <Notice>This replaces all students, exams and results on this computer with the ones in the backup. Anything added since then goes.</Notice>
           <RestoreForm token={me.token} onRestored={onRestored} />
+          <div className="row"><button onClick={() => setOpen(null)}>Cancel</button></div>
         </Dialog>
       )}
     </section>
@@ -76,6 +77,7 @@ function FolderDialog({ me, folder, onClose }: { me: StaffMe; folder: string | n
           {pick && <p><button type="button" onClick={() => void pick().then((chosen) => { const input = box.current?.querySelector('input'); if (chosen && input) input.value = chosen; })}>Browse…</button></p>}
         </Form>
       </div>
+      <div className="row"><button disabled={action.busy} onClick={onClose}>Cancel</button></div>
     </Dialog>
   );
 }
