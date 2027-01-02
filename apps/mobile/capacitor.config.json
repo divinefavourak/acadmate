@@ -1,0 +1,9 @@
+{
+  "appId": "ng.com.acadmate.app",
+  "appName": "Acadmate",
+  "webDir": "dist",
+  "backgroundColor": "#f5f8fb",
+  "android": { "minWebViewVersion": 87 },
+  "server": { "errorPath": "old.html" },
+  "plugins": { "SystemBars": { "style": "LIGHT" } }
+}

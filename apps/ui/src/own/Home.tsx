@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, device } from '../api';
 import { UpdatesPanel, type UpdatesView } from '../staff/Updates';
 import { Brand, Notice, clock, many, useAction, usePoll } from '../ui';
 import { Start } from './Start';
@@ -43,7 +43,7 @@ export function Home({ view: v, refresh, open }: { view: OwnView; refresh: () =>
           <div className="stack">
             {ready.length > 0
               ? <Start view={v} onStarted={(id, kind) => open(id, kind, false)} />
-              : v.status !== 'go-online' && <section className="panel"><h1>Choose your subjects</h1><p>Pick the ones you want on this computer and download them. After that you can practise without internet.</p></section>}
+              : v.status !== 'go-online' && <section className="panel"><h1>Choose your subjects</h1><p>Pick the ones you want on this {device()} and download them. After that you can practise without internet.</p></section>}
             {done.length > 0 && (
               <section className="panel">
                 <h2>Results</h2>
@@ -87,7 +87,7 @@ function Subjects({ view: v, refresh }: { view: OwnView; refresh: () => void }) 
   const chosen = rest.filter((s) => picked.has(s.id));
   return (
     <section className="panel">
-      <h2>On this computer</h2>
+      <h2>On this {device()}</h2>
       {ready.map((s) => <p className="between" key={s.id}><span>{s.name}</span><small>{many(s.questions, 'question')}{s.newer && ', update ready'}</small></p>)}
       {v.progress && (
         <div className="bar-row" role="progressbar" aria-valuemin={0} aria-valuemax={v.progress.total} aria-valuenow={v.progress.done} aria-label="Download">

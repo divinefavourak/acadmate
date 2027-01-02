@@ -16,7 +16,7 @@ export function Review({ id, onExit }: { id: string; onExit: () => void }) {
   const [paper, setPaper] = useState<Done | null>(null);
   const [trouble, setTrouble] = useState('');
   useEffect(() => { api<Done>('GET', `/student/exams/${id}/review`).then(setPaper, (err) => setTrouble(messageOf(err))); }, [id]);
-  if (!paper) return <main className="centre"><Brand /><h1>{trouble ? 'This can’t open' : 'Marking…'}</h1>{trouble && <><Notice>{trouble}</Notice><button onClick={onExit}>Back</button></>}</main>;
+  if (!paper) return <main className="centre"><Brand /><h1>{trouble ? 'This can’t open' : 'Marking…'}</h1>{trouble && <><Notice>{trouble}</Notice><button data-back onClick={onExit}>Back</button></>}</main>;
   return <Answers id={id} paper={paper} onExit={onExit} />;
 }
 
@@ -31,7 +31,7 @@ function Answers({ id, paper, onExit }: { id: string; paper: Done; onExit: () =>
   const weak = r.topics.filter((t) => t.total > 1 && t.correct < t.total).sort((a, b) => percent(a) - percent(b)).slice(0, 8);
   return (
     <div className="page">
-      <header className="bar"><Brand /><span className="who">{paper.title}</span><button className="main" onClick={onExit}>Done</button></header>
+      <header className="bar"><Brand /><span className="who">{paper.title}</span><button data-back className="main" onClick={onExit}>Done</button></header>
       <main className="wide">
         <section className="score">
           <strong>{Math.round(r.score)}%</strong>

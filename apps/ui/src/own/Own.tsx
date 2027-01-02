@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, device } from '../api';
 import { ExamScreen } from '../student/Exam';
 import { Brand, Notice, useAction, usePoll } from '../ui';
 import { Home } from './Home';
@@ -37,12 +37,12 @@ function Link({ view: v, refresh }: { view: OwnView; refresh: () => void }) {
       <section className="welcome">
         <Brand light />
         <h1>Practise without internet</h1>
-        <p>Link this computer to your Acadmate account once. Then download your subjects and practise anywhere.</p>
+        <p>Link this {device()} to your Acadmate account once. Then download your subjects and practise anywhere.</p>
       </section>
       <section className="panel stack">
         {v.waiting ? (
           <>
-            <h2>This computer is linked</h2>
+            <h2>This {device()} is linked</h2>
             {v.updating ? <p role="status">Getting your account…</p> : <p>Your account has not loaded yet. Connect to the internet, then try again.</p>}
             {(error || v.problem) && <Notice>{error || v.problem}</Notice>}
             {!v.updating && <button className="main" disabled={busy} onClick={() => send('/own/update')}>Try again</button>}
@@ -52,7 +52,7 @@ function Link({ view: v, refresh }: { view: OwnView; refresh: () => void }) {
             <h2>Type this code on the website</h2>
             <p className="code">{v.link.code}</p>
             <ol className="steps">
-              <li>On your phone or this computer, open <b>acadmate.com.ng/link</b></li>
+              <li>{device() === 'phone' ? 'On this phone or any other device' : 'On your phone or this computer'}, open <b>acadmate.com.ng/link</b></li>
               <li>Sign in, then type the code.</li>
             </ol>
             <p role="status"><small>This page moves on by itself. A code lasts 10 minutes.</small></p>

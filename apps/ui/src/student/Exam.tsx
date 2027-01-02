@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import MathText from '@/app/components/MathText';
-import { api } from '../api';
+import { api, device } from '../api';
 import { Brand, Dialog, Notice, clock, many, useAction, usePoll } from '../ui';
 import { answersKey, sendLast, sendLate, useAnswers } from './answers';
 import { subjectsOf } from './subjects';
@@ -139,12 +139,12 @@ function Writing({ id, me, state, paper, offline, onSent, onExit }: { id: string
         <span className="who">{me.name}</span>
         <span className={`save ${unsaved || offline ? 'late' : ''}`} role="status">{offline || unsaved ? 'Saving…' : 'All answers saved'}</span>
         <span className={`time ${left < 300_000 ? 'low' : ''}`} role="timer" aria-label="Time left">{clock(left)}</span>
-        {onExit && <button disabled={closed || busy} onClick={() => run(async () => { if (!(await settle())) throw new Error('Some answers aren’t saved yet. Try again in a moment.'); onExit(); })}>Save and leave</button>}
+        {onExit && <button data-back disabled={closed || busy} onClick={() => run(async () => { if (!(await settle())) throw new Error('Some answers aren’t saved yet. Try again in a moment.'); onExit(); })}>Save and leave</button>}
         <button className="stop" disabled={closed} onClick={ask}>Submit</button>
       </header>
       {offline && !own && <Notice kind="info">This computer has lost the main computer. Keep answering. Your answers are kept here and will be sent when it comes back.</Notice>}
       {error && !asking && <Notice>{error}</Notice>}
-      {refused && !closed && <Notice>{own ? 'Your answers aren’t being saved. Check that this computer has space, then close Acadmate and open it again.' : 'The main computer isn’t accepting your answers. Raise your hand.'}</Notice>}
+      {refused && !closed && <Notice>{own ? `Your answers aren’t being saved. Check that this ${device()} has space, then close Acadmate and open it again.` : 'The main computer isn’t accepting your answers. Raise your hand.'}</Notice>}
       {offline && own && <Notice>Acadmate has stopped. Close it and open it again. Your answers are safe.</Notice>}
       {subjects.length > 1 && (
         <nav className="subjects" aria-label="Subjects">

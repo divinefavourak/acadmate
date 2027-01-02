@@ -19,12 +19,34 @@ function pcId(): string {
   return id;
 }
 
+type Here = (method: 'GET' | 'POST', path: string, body: Record<string, unknown>) => Promise<unknown>;
+let here: Here | null = null;
+/** On a phone there is no server. The engine in the page answers instead. */
+export function answerHere(answer: Here): void {
+  here = answer;
+}
+/** What to call the thing the student is holding. */
+export const device = () => (here ? 'phone' : 'computer');
+
 export async function api<T = unknown>(method: 'GET' | 'POST', path: string, o: { token?: string; body?: unknown; timeout?: number } = {}): Promise<T> {
+  if (here) return ask<T>(here, method, path, o.body);
   return send<T>(path, o.timeout ?? 10_000, {
     method,
     headers: { 'content-type': 'application/json', 'x-pc-id': pcId(), ...(o.token ? { authorization: `Bearer ${o.token}` } : {}) },
     body: method === 'POST' ? JSON.stringify(o.body ?? {}) : undefined,
   });
+}
+
+/** Copied both ways, as it would be over a network, so the page and the engine never share a list. */
+async function ask<T>(answer: Here, method: 'GET' | 'POST', path: string, body: unknown): Promise<T> {
+  try {
+    return JSON.parse(JSON.stringify((await answer(method, path, JSON.parse(JSON.stringify(body ?? {})))) ?? { ok: true })) as T;
+  } catch (err) {
+    const { code, message } = err as { code?: unknown; message: string };
+    if (typeof code === 'string' && err instanceof Error && err.name === 'EngineError') throw new ApiError(code, message);
+    console.error(method, path, err);
+    throw new ApiError('failed', 'Something went wrong. Check that this phone has space, then try again.');
+  }
 }
 
 /** A backup file, sent as it is. */

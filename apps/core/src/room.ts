@@ -10,7 +10,7 @@
  * `now` is milliseconds from a clock that never jumps. The main PC must not pass
  * the Windows clock straight in, or changing it mid-exam would change the time left.
  */
-import { EngineError } from './types.ts';
+import { EngineError, has } from './types.ts';
 
 const MINUTE = 60_000;
 /** Longer than any real exam. Keeps a typing mistake, or Infinity, out of the end time. */
@@ -204,7 +204,7 @@ export function seatAllowed(who: { studentId: string; address: string }, connect
 
 const sensible = (minutes: unknown): boolean => Number.isFinite(minutes) && (minutes as number) >= 1 && (minutes as number) <= MAX_MINUTES;
 const seatOf = (room: Room, studentId: string): Seat | undefined =>
-  Object.hasOwn(room.seats, studentId) ? room.seats[studentId] : undefined;
+  has(room.seats, studentId) ? room.seats[studentId] : undefined;
 const writing = (room: Room) => Object.values(room.seats).filter((s) => s.submittedAt === null && !s.waiting);
 const withSeat = (room: Room, seat: Seat): Room => ({ ...room, seats: { ...room.seats, [seat.studentId]: seat } });
 

@@ -1,5 +1,5 @@
 /** Marking. Same results as the website's scoring.service.ts. */
-import type { Option } from './types.ts';
+import { has, type Option } from './types.ts';
 
 export interface AskedQuestion {
   id: string;
@@ -34,7 +34,7 @@ export function mark(questions: readonly AskedQuestion[], answers: Readonly<Reco
   const years = new Map<number, Result['years'][number]>();
 
   for (const q of questions) {
-    const chosen = Object.hasOwn(answers, q.id) ? answers[q.id] : null;
+    const chosen = has(answers, q.id) ? answers[q.id] : null;
     const option = chosen ? q.options.find((o) => o.id === chosen) : undefined;
     const right = option?.isCorrect ? 1 : 0;
     if (option) answered++;
