@@ -626,7 +626,8 @@ export class School {
   live(examId: string) {
     const exam = this.exam(examId);
     const now = this.now();
-    const people = new Map((this.db.prepare('SELECT s.id, s.name, s.admissionNo FROM students s JOIN examClasses e ON e.classId = s.classId WHERE e.examId = ?').all(examId) as
+    // By who was expected, not by class: an import may move students up while the exam is open.
+    const people = new Map((this.db.prepare('SELECT id, name, admissionNo FROM students WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(exam.room.expected)) as
       { id: string; name: string; admissionNo: string }[]).map((s) => [s.id, s]));
     const counts = new Map((this.db.prepare('SELECT studentId, count(optionId) AS n FROM answers WHERE examId = ? GROUP BY studentId').all(examId) as { studentId: string; n: number }[]).map((r) => [r.studentId, r.n]));
     const connected = this.connected('pcId');
