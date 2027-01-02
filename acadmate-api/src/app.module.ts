@@ -31,6 +31,7 @@ import { ReferralsModule } from './modules/referrals/referrals.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PushModule } from './modules/push/push.module';
 import { LicencesModule } from './modules/licences/licences.module';
+import { AttemptsModule } from './modules/attempts/attempts.module';
 import { DevicesModule } from './modules/devices/devices.module';
 import { PacksModule } from './modules/packs/packs.module';
 import { HealthController } from './health.controller';
@@ -79,6 +80,7 @@ import { CacheModule } from './cache/cache.module';
     NotificationsModule,
     LicencesModule,
     DevicesModule,
+    AttemptsModule,
     PacksModule,
   ],
   providers: [

@@ -11,6 +11,8 @@ export interface OwnView {
   updating: boolean;
   progress: { subject: string; done: number; total: number } | null;
   problem: string;
+  /** Finished papers the website doesn't have yet. */
+  unsent: number;
   attempts: AttemptRow[];
   strengths: Part[];
   weakTopics: Part[];

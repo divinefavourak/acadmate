@@ -30,7 +30,7 @@ const contents = (code: string, n: number): PackContents => ({
 async function setUp(t: TestContext) {
   const at = folder();
   const web = {
-    linked: false, removed: false, removedFiles: false, down: false, premium: true, page: false, name: 'Ada Obi', userId: 'ada', downloads: [] as string[], codes: 0, damage: '',
+    linked: false, removed: false, removedFiles: false, down: false, premium: true, page: false, name: 'Ada Obi', userId: 'ada', downloads: [] as string[], codes: 0, damage: '', attempts: [] as any[], refuse: '',
     packs: new Map<string, ReturnType<typeof make>>(), time: Date.now(),
   };
   const make = (code: string, n: number, kind: 'FULL' | 'SAMPLE', version = 1) => {
@@ -48,6 +48,14 @@ async function setUp(t: TestContext) {
     if (req.url === '/app/pass') {
       const pass = { deviceId: 'd', userId: web.userId, name: web.name, plan: web.premium ? 'PREMIUM' : 'FREE', premiumUntil: web.premium ? new Date(web.time + 200 * DAY).toISOString() : null, issuedAt: new Date(web.time).toISOString(), validUntil: new Date(web.time + 30 * DAY).toISOString() };
       return void send(200, { pass: signPass(pass as never, loadPrivateKey(keys.privateKey)) });
+    }
+    if (req.url === '/app/attempts') {
+      let text = '';
+      for await (const part of req) text += part;
+      const sent = JSON.parse(text);
+      if (web.refuse === sent.id) return void send(400, { statusCode: 400, error: 'Bad Request', message: ['id is wrong'] });
+      web.attempts.push(sent);
+      return void send(200, { saved: true });
     }
     const packs = [...web.packs.values()].filter((p) => p.kind === (web.premium ? 'FULL' : 'SAMPLE'));
     if (req.url === '/app/packs') return void send(200, { format: 1, kind: web.premium ? 'FULL' : 'SAMPLE', packs: packs.map(({ key, data, kind: _, ...p }) => ({ ...p, size: data.length, sha256: createHash('sha256').update(data).digest('hex'), key: key.toString('base64') })) });
@@ -380,4 +388,47 @@ test('with a key, only the window that holds it gets in', async (t) => {
   await s.open('k'.repeat(64));
   const get = async (cookie?: string) => (await fetch(`http://127.0.0.1:${s.port()}/api/own`, { headers: cookie ? { cookie } : {} })).status;
   assert.deepEqual([await get(), await get('acadmate-own=wrong'), await get(`x=1; acadmate-own=${'k'.repeat(64)}`)], [403, 403, 200]);
+});
+
+test('results reach the website once, when there is internet', async (t) => {
+  const s = await setUp(t);
+  let engine = await s.ready('MTH');
+  const sitting = async (right: number) => {
+    const { id } = await s.ask('POST', '/own/start', { kind: 'timed', subjectId: 'MTH', count: 5 });
+    await s.sit(id, right);
+    await s.ask('POST', `/student/exams/${id}/submit`, {});
+    return id as string;
+  };
+  s.web.down = true;
+  const a = await sitting(2);
+  await s.ask('GET', `/student/exams/${a}/review`);
+  const b = await sitting(1);
+  assert.equal((await s.ask('GET', '/own')).unsent, 2);
+  engine = await s.open();
+  assert.equal((await s.ask('GET', '/own')).unsent, 2);
+
+  // One the website won't take doesn't stop the other, and is tried again.
+  Object.assign(s.web, { down: false, refuse: a });
+  await engine.check();
+  assert.deepEqual(s.web.attempts.map((x) => x.id), [b]);
+  s.web.refuse = '';
+  await engine.check();
+  await engine.check();
+  assert.deepEqual(s.web.attempts.map((x) => x.id), [b, a]);
+  const sent = s.web.attempts[1];
+  assert.deepEqual([sent.kind, sent.questions.length, Object.keys(sent.answers).length, sent.limitMs > 0], ['timed', 5, 2, true]);
+  assert.ok(!('result' in sent) && !('paper' in sent));
+  engine = await s.open();
+  await engine.check();
+  assert.equal(s.web.attempts.length, 2);
+  assert.equal((await s.ask('GET', '/own')).unsent, 0);
+
+  // With internet, it goes as soon as the student sees the answers. Studying sends only what was answered.
+  const study = await s.ask('POST', '/own/start', { kind: 'study', subjectId: 'MTH', count: 5 });
+  const [q] = (await s.ask('GET', `/student/exams/${study.id}/paper`)).questions;
+  await s.ask('POST', `/student/exams/${study.id}/tell`, { questionId: q.id, optionId: q.options[0].id });
+  await s.ask('POST', `/student/exams/${study.id}/submit`, {});
+  await s.ask('GET', `/student/exams/${study.id}/review`);
+  await s.until(async () => s.web.attempts.length === 3);
+  assert.deepEqual(s.web.attempts[2].questions, [q.id]);
 });
