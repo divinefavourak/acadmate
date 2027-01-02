@@ -463,6 +463,7 @@ export class School {
 
   questionSets = (by: Session) => sets.listSets(this.db, by);
   questionSet = (by: Session, id: string) => sets.readSet(this.db, by, id);
+  ownPicture = (by: Session, id: string) => sets.pictureOf(this.db, by, id);
   addQuestionSet = (by: Session, input: { title: string; subject: string }) => sets.addSet(this.db, by, input, this.now());
   renameQuestionSet = (by: Session, id: string, input: { title: string; subject: string }) => sets.renameSet(this.db, by, id, input);
   removeQuestionSet = (by: Session, id: string) => sets.removeSet(this.db, by, id);
@@ -670,8 +671,9 @@ export class School {
   questionReport(examId: string) {
     const exam = this.exam(examId);
     if (exam.room.phase !== 'ended') throw fail('wrong-phase', 'Wait until the exam is over.');
-    return { ...reports.questionReport(this.db, examId, exam.questions), images: exam.images };
+    return reports.questionReport(this.db, examId, exam.questions);
   }
+  examPictures = (examId: string) => this.exam(examId).images;
 
   // ─── A student's side ──────────────────────────────────────────────────────
 

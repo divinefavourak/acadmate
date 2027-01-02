@@ -52,6 +52,7 @@ const ROUTES: Route[] = [
   ['GET', '/api/exams/:id/live', 'staff', ({ school, id }) => school.live(id)],
   ['GET', '/api/exams/:id/results', 'staff', ({ school, id }) => school.results(id)],
   ['GET', '/api/exams/:id/questions', 'staff', ({ school, id }) => school.questionReport(id)],
+  ['GET', '/api/exams/:id/pictures', 'staff', ({ school, id }) => school.examPictures(id)],
   ['GET', '/api/reports/class/:id', 'staff', ({ school, id }) => school.classReport(id)],
   ['GET', '/api/reports/student/:id', 'staff', ({ school, id }) => school.studentReport(id)],
 
@@ -62,6 +63,7 @@ const ROUTES: Route[] = [
   ['POST', '/api/sets/:id', 'staff', ({ school, who, id, body }) => school.renameQuestionSet(who, id, body)],
   ['POST', '/api/sets/:id/remove', 'staff', ({ school, who, id }) => school.removeQuestionSet(who, id)],
   ['POST', '/api/sets/:id/questions', 'staff', ({ school, who, id, body }) => school.addOwnQuestions(who, id, body.questions)],
+  ['GET', '/api/questions/:id/picture', 'staff', ({ school, who, id }) => ({ picture: school.ownPicture(who, id) })],
   ['POST', '/api/questions/:id', 'staff', ({ school, who, id, body }) => school.changeOwnQuestion(who, id, body)],
   ['POST', '/api/questions/:id/remove', 'staff', ({ school, who, id }) => school.removeOwnQuestion(who, id)],
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import MathText from '@/app/components/MathText';
 import { api } from '../api';
 import { Dialog, Field, Form, Notice, many, useAction, usePoll } from '../ui';
@@ -8,7 +8,7 @@ import { BLANK_SHEET, LETTERS, questionsFrom, readPaper, type Draft, type Found 
 import type { StaffMe } from './Staff';
 
 export interface SetSummary { id: string; title: string; subject: string; owner: string; questions: number; unanswered: number }
-interface Question extends Draft { id: string; image: Picture | null }
+interface Question extends Draft { id: string; pictured: boolean }
 interface OneSet { id: string; title: string; subject: string; questions: Question[] }
 
 export function Questions({ me, onOut }: { me: StaffMe; onOut: () => void }) {
@@ -48,8 +48,10 @@ function SetPage({ id, me, onBack }: { id: string; me: StaffMe; onBack: () => vo
   const set = usePoll(() => api<OneSet>('GET', `/sets/${id}`, { token: me.token }), 30_000);
   const action = useAction();
   const [open, setOpen] = useState<'import' | 'rename' | 'remove' | { edit: Question | null } | { drop: Question } | null>(null);
+  /** Goes up with each save, so a changed picture is fetched again. */
+  const [saves, setSaves] = useState(0);
   const close = () => { action.setError(''); setOpen(null); };
-  const send = (path: string, body?: object, then = close) => action.run(async () => { await api('POST', path, { token: me.token, body, timeout: 30_000 }); then(); set.refresh(); });
+  const send = (path: string, body?: object, then = close) => action.run(async () => { await api('POST', path, { token: me.token, body, timeout: 30_000 }); then(); setSaves((n) => n + 1); set.refresh(); });
   const s = set.data;
   if (!s) return <><button className="quiet" onClick={onBack}>All questions</button>{set.error ? <Notice>{set.error}</Notice> : <p className="lead">One moment…</p>}</>;
   const missing = s.questions.filter((q) => q.right === null).length;
@@ -65,7 +67,7 @@ function SetPage({ id, me, onBack }: { id: string; me: StaffMe; onBack: () => vo
         {s.questions.map((q, n) => (
           <li key={q.id} className={q.right === null ? 'unanswered' : ''}>
             <div className="text"><b>{n + 1}.</b> <MathText text={q.text} /></div>
-            {q.image && <img src={`data:${q.image.type};base64,${q.image.base64}`} alt="Picture for this question" />}
+            {q.pictured && <Stored id={q.id} me={me} saves={saves} />}
             <div className="picks" role="group" aria-label={`Right answer to question ${n + 1}`}>
               {q.options.map((o, i) => <button key={i} className={q.right === i ? 'on' : ''} aria-pressed={q.right === i} disabled={action.busy} onClick={() => q.right !== i && send(`/questions/${q.id}`, { text: q.text, options: q.options, right: i })}><b>{LETTERS[i]}</b><span><MathText text={o} /></span></button>)}
             </div>
@@ -84,7 +86,7 @@ function SetPage({ id, me, onBack }: { id: string; me: StaffMe; onBack: () => vo
       )}
       {open === 'remove' && <Sure title={`Delete ${s.title}?`} text={`All ${many(s.questions.length, 'question')} in it go too. Exams already made from them keep their own copy.`} button="Delete set" action={action} onNo={close} onYes={() => send(`/sets/${id}/remove`, undefined, onBack)} />}
       {open && typeof open === 'object' && 'drop' in open && <Sure title="Delete this question?" text="Exams already made from it keep their own copy." button="Delete" action={action} onNo={close} onYes={() => send(`/questions/${open.drop.id}/remove`)} />}
-      {open && typeof open === 'object' && 'edit' in open && <Editor key={open.edit?.id ?? `new${s.questions.length}`} question={open.edit} action={action} onClose={close} onSave={(q, another) => send(open.edit ? `/questions/${open.edit.id}` : `/sets/${id}/questions`, open.edit ? q : { questions: [q] }, another ? () => action.setError('') : close)} />}
+      {open && typeof open === 'object' && 'edit' in open && <Editor key={open.edit?.id ?? `new${s.questions.length}`} question={open.edit} me={me} action={action} onClose={close} onSave={(q, another) => send(open.edit ? `/questions/${open.edit.id}` : `/sets/${id}/questions`, open.edit ? q : { questions: [q] }, another ? () => action.setError('') : close)} />}
       {open === 'import' && <Import action={action} onClose={close} onAdd={(questions) => send(`/sets/${id}/questions`, { questions })} />}
     </>
   );
@@ -97,14 +99,33 @@ const Sure = ({ title, text, button, action, onNo, onYes }: { title: string; tex
 
 const MATHS: [label: string, name: string, code: string][] = [['x²', 'Power', '$x^{2}$'], ['x₁', 'Lower number', '$x_{1}$'], ['a⁄b', 'Fraction', '$\\frac{a}{b}$'], ['√', 'Square root', '$\\sqrt{x}$'], ['×', 'Times', '×'], ['÷', 'Divide', '÷'], ['°', 'Degrees', '°'], ['π', 'Pi', 'π'], ['θ', 'Theta', 'θ'], ['≤', 'Less than or equal', '≤'], ['→', 'Arrow', '→']];
 
-function Editor({ question, action, onClose, onSave }: { question: Question | null; action: Action; onClose: () => void; onSave: (q: Draft & { image?: Picture | null }, another: boolean) => void }) {
+/** A saved picture, fetched when it is about to be seen. */
+function Stored({ id, me, saves = 0 }: { id: string; me: StaffMe; saves?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const [picture, setPicture] = useState<Picture | null>(null);
+  useEffect(() => {
+    const watch = new IntersectionObserver((seen) => { if (seen.some((s) => s.isIntersecting)) setNear(true); }, { rootMargin: '400px' });
+    watch.observe(box.current!);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!near) return;
+    let stop = false;
+    api<{ picture: Picture | null }>('GET', `/questions/${id}/picture`, { token: me.token }).then((r) => !stop && setPicture(r.picture), () => {});
+    return () => { stop = true; };
+  }, [near, id, saves]);
+  return <div ref={box} className="stored">{picture && <img src={`data:${picture.type};base64,${picture.base64}`} alt="Picture for this question" />}</div>;
+}
+
+function Editor({ question, me, action, onClose, onSave }: { question: Question | null; me: StaffMe; action: Action; onClose: () => void; onSave: (q: Draft & { image?: Picture | null }, another: boolean) => void }) {
   const [text, setText] = useState(question?.text ?? '');
   const [options, setOptions] = useState(question?.options ?? ['', '', '', '']);
   const [right, setRight] = useState<number | null>(question?.right ?? null);
   const [image, setImage] = useState<Picture | null | undefined>(undefined);
   const [problem, setProblem] = useState('');
   const last = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
-  const shown = image === undefined ? question?.image : image;
+  const kept = image === undefined && !!question?.pictured;
   const write = (at: number | 'text', value: string) => (at === 'text' ? setText(value) : setOptions((all) => all.map((o, i) => (i === at ? value : o))));
   // Puts the sign where the person was typing.
   const insert = (code: string) => {
@@ -138,12 +159,13 @@ function Editor({ question, action, onClose, onSave }: { question: Question | nu
       <div className="row start">
         {options.length < LETTERS.length && <button type="button" onClick={() => setOptions([...options, ''])}>Add option {LETTERS[options.length]}</button>}
         {options.length > 2 && <button type="button" onClick={() => setOptions(options.slice(0, -1))}>Remove option {LETTERS[options.length - 1]}</button>}
-        <label className="button">{shown ? 'Change picture' : 'Add picture'}<input type="file" className="hide" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; try { setImage(await shrink(file)); setProblem(''); } catch { setProblem('That picture can’t be used. Choose a PNG or JPEG.'); } }} /></label>
-        {shown && <button type="button" onClick={() => setImage(null)}>Remove picture</button>}
+        <label className="button">{image || kept ? 'Change picture' : 'Add picture'}<input type="file" className="hide" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; try { setImage(await shrink(file)); setProblem(''); } catch { setProblem('That picture can’t be used. Choose a PNG or JPEG.'); } }} /></label>
+        {(image || kept) && <button type="button" onClick={() => setImage(null)}>Remove picture</button>}
       </div>
-      {(text.trim() || shown) && (
+      {(text.trim() || image || kept) && (
         <div className="preview"><small>How students see it</small><div className="text"><MathText text={text} /></div>
-          {shown && <img src={`data:${shown.type};base64,${shown.base64}`} alt="Picture for this question" />}
+          {image && <img src={`data:${image.type};base64,${image.base64}`} alt="Picture for this question" />}
+          {kept && <Stored id={question!.id} me={me} />}
           {options.map((o, i) => o.trim() && <div key={i}><b>{LETTERS[i]}</b> <MathText text={o} /></div>)}</div>
       )}
       {(problem || action.error) && <Notice>{problem || action.error}</Notice>}
