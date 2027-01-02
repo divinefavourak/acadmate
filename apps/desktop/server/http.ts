@@ -151,6 +151,8 @@ async function handle(school: School, licensing: Licensing | null, backups: Back
     const pc = { address, pcId: String(req.headers['x-pc-id'] ?? '').slice(0, 64) || address };
     // A backup is a file, and is read as it comes in.
     const body = req.method === 'POST' && route.run !== restore ? await readBody(req, route.who === 'admin' ? MAX_ADMIN_BODY : MAX_BODY) : {};
+    // A restore signs everyone out, and may have finished while the body was coming in.
+    if (who && !school.session(token)) throw new EngineError('sign-in', 'Sign in again.');
     return route.run({ school, licensing, backups, req, port: req.socket.localPort ?? 0, body, id: found[1] ?? '', who: who!, pc, token });
   }
   throw new EngineError('not-found', 'Not found.');
