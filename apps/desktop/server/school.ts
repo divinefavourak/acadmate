@@ -679,7 +679,11 @@ export class School {
     if (exam.room.phase !== 'ended') throw fail('wrong-phase', 'Wait until the exam is over.');
     return reports.questionReport(this.db, examId, exam.questions);
   }
-  examPictures = (examId: string) => this.exam(examId).images;
+  examPicture(examId: string, questionId: string) {
+    const { byId, images } = this.exam(examId);
+    const image = byId.get(questionId)?.image;
+    return image && Object.hasOwn(images, image) ? images[image] : null;
+  }
 
   // ─── A student's side ──────────────────────────────────────────────────────
 
@@ -723,8 +727,7 @@ export class School {
   pictureFor(student: Session, examId: string, questionId: string) {
     const exam = this.exam(examId);
     this.needWriting(student, exam);
-    const image = exam.byId.get(questionId)?.image;
-    const picture = image && Object.hasOwn(exam.images, image) ? exam.images[image] : null;
+    const picture = this.examPicture(examId, questionId);
     if (!picture) throw fail('no-picture', 'That question has no picture.');
     return picture;
   }
