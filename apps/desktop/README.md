@@ -19,6 +19,7 @@ GitHub builds the installer, installs it and opens it for every change (`build-w
 - `discovery.ts`: lets student PCs find the main PC.
 - `db.ts`: one SQLite file, using the SQLite built into Node.
 - `backups.ts`, `backup-file.ts`: a daily backup, and bringing one back. Each file is locked with the licence key. Question packs are left out, as they download again.
+- `own.ts`: a student's own PC. A small server only this PC can reach, and a database in the student's Windows account. The work is in `apps/core/src/personal.ts`, which the Android app will share: linking, downloading subjects, papers, the clock and results. Results stay on the PC for now.
 - `updates.ts`: says when a newer version is out, downloads it when an admin asks, and hands it to student PCs at `/setup`.
 - `screens.ts`: serves the built screens from `apps/ui`.
 - `http.ts`: the routes. Student PCs ask for news every 2 seconds, which copes with bad networks better than a held-open connection.

@@ -18,7 +18,7 @@ export function screens(folder: string) {
   );
   return (req: IncomingMessage, res: ServerResponse): void => {
     const path = (req.url ?? '/').split('?')[0];
-    const file = files.get(path === '/' || path === '/staff' ? '/index.html' : path);
+    const file = files.get(path === '/' || path === '/staff' || path === '/own' ? '/index.html' : path);
     if (!file || (req.method !== 'GET' && req.method !== 'HEAD')) {
       res.writeHead(404).end();
       return;

@@ -6,3 +6,4 @@ export * from './marking.ts';
 export * from './licence.ts';
 export * from './pack.ts';
 export * as room from './room.ts';
+export * from './personal.ts';

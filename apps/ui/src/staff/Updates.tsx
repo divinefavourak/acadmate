@@ -17,7 +17,7 @@ export interface UpdatesView {
 
 const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
 
-export function UpdatesPanel({ me, updates: u, addresses, refresh }: { me: StaffMe; updates: UpdatesView; addresses: string[]; refresh: () => void }) {
+export function UpdatesPanel({ me, own = false, updates: u, addresses, refresh }: { me: Pick<StaffMe, 'token'>; /** A student's own computer. */ own?: boolean; updates: UpdatesView; addresses: string[]; refresh: () => void }) {
   const action = useAction();
   const [asking, setAsking] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -45,12 +45,12 @@ export function UpdatesPanel({ me, updates: u, addresses, refresh }: { me: Staff
       </div>
       {u.newer && u.ready && !AT_MAIN_PC && <p>It is downloaded. Install it from this page on the main computer.</p>}
       {u.ready && addresses.length > 0 && <p><small>To install Acadmate on a student computer without internet, open a browser on it and type {addresses.map((a) => `${a.replace('http://', '')}/setup`).join(' or ')}. Not during an exam.</small></p>}
-      {!u.ready && !u.newer && u.size > 0 && u.doing !== 'downloading' && <p><small>To install student computers without internet, <button className="quiet" disabled={busy} onClick={() => send('download')}>download the installer here</button> ({left}).</small></p>}
+      {!own && !u.ready && !u.newer && u.size > 0 && u.doing !== 'downloading' && <p><small>To install student computers without internet, <button className="quiet" disabled={busy} onClick={() => send('download')}>download the installer here</button> ({left}).</small></p>}
       {asking && u.newer && (
         <Dialog title={`Update to ${u.newer.version}`} onClose={() => !busy && !closing && setAsking(false)}>
           {closing ? <p>Acadmate is closing to update. It opens again by itself in a minute or two. Don’t switch this computer off.</p> : (
             <>
-              <p>Acadmate backs up the school, closes, and opens again by itself in a minute or two. Student computers can’t use it until then.</p>
+              <p>{own ? 'Acadmate closes, and opens again by itself in a minute or two. Your subjects and results stay.' : 'Acadmate backs up the school, closes, and opens again by itself in a minute or two. Student computers can’t use it until then.'}</p>
               <p>Windows asks for permission. Choose <b>Yes</b>.</p>
               {action.error && <Notice>{action.error}</Notice>}
               <div className="row">

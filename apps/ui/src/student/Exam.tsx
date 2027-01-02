@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import MathText from '@/app/components/MathText';
-import { previousWithPassage, splitPassage } from '@/lib/passage';
 import { api } from '../api';
 import { Brand, Dialog, Notice, clock, many, useAction, usePoll } from '../ui';
-import { answersKey, sendLate, useAnswers } from './answers';
+import { answersKey, sendLast, sendLate, useAnswers } from './answers';
 import { subjectsOf } from './subjects';
 import { usePictures } from './pictures';
+import { QuestionText } from './QuestionText';
 import { Calculator } from './Calculator';
 import { Result, type Me } from './Student';
 
-declare global { interface Window { acadmatePc?: { lock: (on: boolean) => void; pickFolder?: () => Promise<string> } } }
+declare global { interface Window { acadmatePc?: { lock: (on: boolean) => void; pickFolder?: () => Promise<string>; openLink?: () => void; startOver?: () => void } } }
 
 interface State { title: string; questions: number; minutes: number; phase: string; waiting: boolean; submitted: boolean; thisPc: boolean; handovers: number; late: 'waiting' | 'added' | 'left-out' | null; timeLeft: number | null }
 interface Question { id: string; text: string; image: string | null; subject: { id: string; name: string }; options: { id: string; label: string; text: string }[] }
 interface Paper { questions: Question[]; answers: Record<string, string | null>; rev: number }
 
-export function ExamScreen({ id, me, onLost, onExit, onLeave }: { id: string; me: Me; onLost: () => void; onExit: () => void; onLeave: () => void }) {
+/** `own`: on a student's own computer, where there is no teacher and leaving keeps the paper for later. */
+export function ExamScreen({ id, me, own = false, onLost, onExit, onLeave }: { id: string; me: Me; own?: boolean; onLost: () => void; onExit: () => void; onLeave: () => void }) {
   const path = `/student/exams/${id}`;
   const state = usePoll(async () => ({ ...(await api<State>('GET', `${path}/state`, { token: me.token })), at: performance.now() }), 2000, onLost);
   const s = state.data;
@@ -40,7 +41,23 @@ export function ExamScreen({ id, me, onLost, onExit, onLeave }: { id: string; me
   const moved = s?.thisPc === false;
   useEffect(() => { if (moved) { setPaper(null); void sendLate(id, me.admissionNo, me.token); } }, [moved, s?.at]);
 
-  if (!s) return <Centre><h1>One moment…</h1>{state.error && <Notice>{state.error}</Notice>}</Centre>;
+  const over = own && !!s?.submitted;
+  const [unsent, setUnsent] = useState(false);
+  // Opening the answers ends the chance to save these, so that waits until they are in.
+  const finish = () => { setUnsent(false); void sendLast(answersKey(id, me.admissionNo), path).then((done) => (done ? onLeave() : setUnsent(true))); };
+  useEffect(() => { if (over) finish(); }, [over]);
+
+  if (unsent) {
+    return (
+      <Centre>
+        <h1>Time is up</h1>
+        <Notice>Your last answers aren’t saved yet. Try again now. They can only be added for a minute after the time runs out.</Notice>
+        <div className="row"><button className="main" onClick={finish}>Try again</button></div>
+      </Centre>
+    );
+  }
+
+  if (!s || over) return <Centre><h1>One moment…</h1>{state.error && <Notice>{state.error}</Notice>}</Centre>;
   if (s.submitted || s.phase === 'ended') {
     return (
       <Centre>
@@ -68,12 +85,12 @@ export function ExamScreen({ id, me, onLost, onExit, onLeave }: { id: string; me
       </Centre>
     );
   }
-  return <Writing key={id} id={id} me={me} state={s} paper={paper} offline={!!state.error} onSent={state.refresh} />;
+  return <Writing key={id} id={id} me={me} state={s} paper={paper} offline={!!state.error} onSent={state.refresh} onExit={own ? onExit : undefined} />;
 }
 
 const Centre = ({ children }: { children: React.ReactNode }) => <main className="centre"><Brand />{children}</main>;
 
-function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me; state: State & { at: number }; paper: Paper; offline: boolean; onSent: () => void }) {
+function Writing({ id, me, state, paper, offline, onSent, onExit }: { id: string; me: Me; state: State & { at: number }; paper: Paper; offline: boolean; onSent: () => void; onExit?: () => void }) {
   const path = `/student/exams/${id}`;
   const { answers, choose, unsaved, refused, settle } = useAnswers(answersKey(id, me.admissionNo), path, me.token, paper);
   const [at, setAt] = useState(0);
@@ -81,6 +98,7 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
   const [asking, setAsking] = useState(false);
   const [calculator, setCalculator] = useState(false);
   const { busy, error, run, setError } = useAction();
+  const own = !!onExit;
   const q = paper.questions[at];
   const subjects = useMemo(() => subjectsOf(paper.questions), [paper]);
   const subject = subjects.find((x) => at >= x.from && at < x.to)!;
@@ -95,8 +113,6 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
   const closed = paused || left <= 0;
   const done = paper.questions.filter((x) => answers[x.id]).length;
   const texts = useMemo(() => mine.map((x) => x.text), [subject]);
-  const passage = useMemo(() => splitPassage(q.text), [q]);
-  const same = passage && previousWithPassage(texts, number - 1, passage.passage);
   const image = usePictures(paper.questions, q.id, path, me.token)[q.id];
   const go = (n: number) => setAt(Math.min(paper.questions.length - 1, Math.max(0, n)));
   const mark = () => setMarked((m) => { const next = new Set(m); if (!next.delete(q.id)) next.add(q.id); return next; });
@@ -124,7 +140,7 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
   });
 
   const submit = () => run(async () => {
-    if (!(await settle())) throw new Error('Some answers haven’t reached the main computer yet. They are safe on this computer. Keep this page open and try again.');
+    if (!(await settle())) throw new Error(own ? 'Some answers aren’t saved yet. Try again in a moment.' : 'Some answers haven’t reached the main computer yet. They are safe on this computer. Keep this page open and try again.');
     await api('POST', `${path}/submit`, { token: me.token });
     onSent();
   });
@@ -136,10 +152,13 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
         <span className="who">{me.name}</span>
         <span className={`save ${unsaved || offline ? 'late' : ''}`} role="status">{offline || unsaved ? 'Saving…' : 'All answers saved'}</span>
         <span className={`time ${left < 300_000 ? 'low' : ''}`} role="timer" aria-label="Time left">{clock(left)}</span>
+        {onExit && <button disabled={closed || busy} onClick={() => run(async () => { if (!(await settle())) throw new Error('Some answers aren’t saved yet. Try again in a moment.'); onExit(); })}>Save and leave</button>}
         <button className="stop" disabled={closed} onClick={ask}>Submit</button>
       </header>
-      {offline && <Notice kind="info">This computer has lost the main computer. Keep answering. Your answers are kept here and will be sent when it comes back.</Notice>}
-      {refused && !closed && <Notice>The main computer isn’t accepting your answers. Raise your hand.</Notice>}
+      {offline && !own && <Notice kind="info">This computer has lost the main computer. Keep answering. Your answers are kept here and will be sent when it comes back.</Notice>}
+      {error && !asking && <Notice>{error}</Notice>}
+      {refused && !closed && <Notice>{own ? 'Your answers aren’t being saved. Check that this computer has space, then close Acadmate and open it again.' : 'The main computer isn’t accepting your answers. Raise your hand.'}</Notice>}
+      {offline && own && <Notice>Acadmate has stopped. Close it and open it again. Your answers are safe.</Notice>}
       {subjects.length > 1 && (
         <nav className="subjects" aria-label="Subjects">
           {subjects.map((x) => <button key={x.id} aria-current={x.id === subject.id ? 'true' : undefined} onClick={() => openSubject(x)}>{x.name}<small>{answered(x)} of {x.to - x.from}<span className="hide"> answered</span></small></button>)}
@@ -153,16 +172,7 @@ function Writing({ id, me, state, paper, offline, onSent }: { id: string; me: Me
               <button className={marked.has(q.id) ? 'on' : ''} aria-pressed={marked.has(q.id)} onClick={mark}>{marked.has(q.id) ? 'Marked for review' : 'Mark for review'}</button>
             </div>
             <h1>Question {number}<small> of {mine.length}</small></h1>
-            {passage && (
-              <details open className="passage" key={q.id}>
-                <summary>Passage{same ? `, same as question ${same}` : ''}</summary>
-                <div className="intro"><MathText text={passage.intro} /></div>
-                <MathText text={passage.passage} />
-              </details>
-            )}
-            <div className="text"><MathText text={passage ? passage.stem : q.text} /></div>
-            {image && /^image\/(png|jpeg|webp|gif)$/.test(image.type) && <img src={`data:${image.type};base64,${image.base64}`} alt="Diagram for this question" />}
-            {q.image && !image && <p role="status">The picture is loading…</p>}
+            <QuestionText text={q.text} picture={image} hasPicture={!!q.image} texts={texts} index={number - 1} />
           </section>
           <fieldset className="options" disabled={closed}>
             <legend>Choose one answer</legend>
