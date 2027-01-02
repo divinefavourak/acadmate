@@ -83,6 +83,13 @@ export class Backups {
     }
   }
 
+  /** A copy on this PC before the app is replaced. Before there is a licence there is no key to lock one with, and no exams yet. */
+  async beforeUpdate(): Promise<void> {
+    if (!this.key()) return;
+    const folder = this.inside();
+    await (this.jobs.get(folder) ?? this.run('inside', folder));
+  }
+
   /** This PC first. If that fails the drive still gets its copy, and the other way round. */
   async now(): Promise<void> {
     let failed: unknown = null;

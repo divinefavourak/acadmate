@@ -3,9 +3,14 @@ import { join } from 'node:path';
 
 declare const __API__: string;
 declare const __LICENCE_KEY__: string;
+declare const __RELEASES__: string;
+declare const __RELEASE_KEY__: string;
 /** Set when the app is built (build.mjs). The key is the public half, so it is not a secret. */
 export const API = __API__;
 export const LICENCE_KEY = __LICENCE_KEY__;
+/** Where new versions are announced, and the public half of the key that signs them. Empty turns updates off. */
+export const RELEASES = __RELEASES__;
+export const RELEASE_KEY = __RELEASE_KEY__;
 
 /** Shared by every Windows account on the PC. The installer makes it writable. */
 export const FOLDER = process.env.ACADMATE_FOLDER ?? (process.platform === 'win32' ? join(process.env.ProgramData ?? 'C:\\ProgramData', 'Acadmate') : join(process.env.HOME ?? '.', '.acadmate'));

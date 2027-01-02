@@ -1,13 +1,15 @@
 /** The Windows app. One install does both jobs: the school's main PC, or a student's PC. */
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BrowserWindow, Menu, app, dialog, ipcMain, net, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
+import { EngineError } from '../../core/src/index.ts';
 import { search } from '../server/discovery.ts';
 import { machineId } from '../server/machine.ts';
 import { PORT, startSchool, type Running } from '../server/start.ts';
-import { API, FOLDER, LICENCE_KEY, readConfig, saveConfig, tidyServer } from './config.ts';
+import { API, FOLDER, LICENCE_KEY, RELEASES, RELEASE_KEY, readConfig, saveConfig, tidyServer } from './config.ts';
 
 const HERE = import.meta.dirname;
 const START = join(HERE, 'start.html');
@@ -59,6 +61,7 @@ async function startMain(): Promise<void> {
       folder: FOLDER,
       ui: join(HERE, 'ui'),
       licence: { api: API, publicKey: LICENCE_KEY, machineId: machineId(), machineName: hostname(), appVersion: app.getVersion(), fetch: net.fetch as typeof fetch },
+      updates: RELEASE_KEY ? { url: RELEASES, publicKey: RELEASE_KEY, version: app.getVersion(), folder: join(app.getPath('userData'), 'updates'), install, fetch: net.fetch as typeof fetch } : null,
     });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') throw new Error('Acadmate is already open in another Windows account on this computer. Close it there first.');
@@ -66,6 +69,22 @@ async function startMain(): Promise<void> {
   }
   // A sleeping main PC would cut off the whole room.
   powerSaveBlocker.start('prevent-app-suspension');
+}
+
+/** Windows asks for permission first. Saying no leaves everything as it was. */
+async function install(file: string): Promise<void> {
+  if (process.platform !== 'win32') throw new EngineError('not-windows', 'Updates install on Windows only.');
+  const shell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const start = "try { Start-Process -FilePath $env:ACADMATE_SETUP -ArgumentList '--updated','/S','--force-run' -Verb RunAs -ErrorAction Stop } catch { exit 1 }";
+  const code = await new Promise<number | null>((done) => {
+    const asking = spawn(shell, ['-NoProfile', '-NonInteractive', '-Command', start], { env: { ...process.env, ACADMATE_SETUP: file }, windowsHide: true, stdio: 'ignore' });
+    asking.once('error', () => done(null));
+    asking.once('exit', done);
+  });
+  if (code !== 0) throw new EngineError('refused', 'Windows did not allow the update, so nothing has changed. Try again and choose Yes. You may need this computer’s administrator password.');
+  leaving = true;
+  // After the page has its answer.
+  setTimeout(() => app.quit(), 300);
 }
 
 function makeWindow(): void {

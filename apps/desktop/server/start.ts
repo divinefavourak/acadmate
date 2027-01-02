@@ -6,6 +6,7 @@ import { answerSearches } from './discovery.ts';
 import { serve } from './http.ts';
 import { Licensing, type LicensingOptions } from './licensing.ts';
 import { School } from './school.ts';
+import { Updates, type UpdatesOptions } from './updates.ts';
 
 /** Fixed, so student PCs know where to look. The variable is for testing two at once. */
 export const PORT = Number(process.env.ACADMATE_PORT) || 4700;
@@ -19,7 +20,7 @@ export interface Running {
 }
 
 /** Starts a school's main PC. `licence` may be a fixed number of computers while developing. */
-export async function startSchool(o: { folder: string; ui: string; port?: number; licence: LicensingOptions | number }): Promise<Running> {
+export async function startSchool(o: { folder: string; ui: string; port?: number; licence: LicensingOptions | number; updates?: UpdatesOptions | null }): Promise<Running> {
   mkdirSync(o.folder, { recursive: true });
   const port = o.port ?? PORT;
   const licensing = typeof o.licence === 'number' ? null : new Licensing(o.licence);
@@ -33,13 +34,19 @@ export async function startSchool(o: { folder: string; ui: string; port?: number
   try {
     await licensing?.attach(school);
     const backups = new Backups(school, licensing, o.folder);
-    const http = (server = serve(school, o.ui, licensing, backups));
+    const updates = o.updates ? new Updates(o.updates, { examOn: () => school.examOn(), backUp: () => backups.beforeUpdate() }) : null;
+    // Only extras: a full disk here must not keep the school out.
+    await updates?.open().catch((err) => console.error('updates could not open', err));
+    const http = (server = serve(school, o.ui, licensing, backups, updates));
     await new Promise<void>((done, fail) => {
       http.once('error', fail);
       http.listen(port, done);
     });
     const searches = answerSearches(port, () => licensing?.view().school ?? '');
-    const check = () => void licensing?.check().catch((err) => console.error('licence check failed', err));
+    const check = () => {
+      void licensing?.check().catch((err) => console.error('licence check failed', err));
+      void updates?.check();
+    };
     const first = setTimeout(check, 30_000);
     const checking = setInterval(check, CHECK_MS);
     const backingUp = setInterval(() => void backups.check().catch((err) => console.error('backup check failed', err)), BACKUP_CHECK_MS);
